@@ -17,6 +17,8 @@ export interface Volume { value: number; max: number }
 interface MusicScanPlugin {
   saveLrc(opts: { name: string; text: string; path?: string }): Promise<{ saved: boolean }>
   scan(opts: { minMs: number }): Promise<{ tracks: NativeTrack[]; skippedFolder: number }>
+  refresh(): Promise<void>
+  addListener(event: 'libraryChanged', fn: () => void): Promise<PluginListenerHandle>
   art(opts: { id: number; albumId: number; size: number }): Promise<{ dataUrl?: string }>
   nowPlaying(opts: { playing: boolean; stop?: boolean; title?: string; artist?: string; brand?: string; pos?: number; dur?: number; rate?: number }): Promise<void>
   output(): Promise<Output>
@@ -75,6 +77,18 @@ export async function scanDevice(): Promise<ScanResult> {
   })
   tracks.sort((a, b) => a.title.localeCompare(b.title, 'ko'))
   return { tracks, skippedShort: 0, skippedFolder: r.skippedFolder }
+}
+
+/** 휴대폰에 음악·다운로드 폴더를 다시 살펴보게 한다(목록에 아직 안 올라온 곡). */
+export function refreshLibrary(): Promise<void> {
+  return isNative ? MusicScan.refresh().catch(() => {}) : Promise.resolve()
+}
+
+/** 휴대폰 음악 목록이 바뀌면(새 곡을 받음·지움) 불린다. 돌려주는 함수로 끈다. */
+export function onLibraryChanged(fn: () => void): () => void {
+  if (!isNative) return () => {}
+  const h = MusicScan.addListener('libraryChanged', fn)
+  return () => { h.then((x) => x.remove()) }
 }
 
 const artCache = new Map<number, Promise<string | undefined>>()

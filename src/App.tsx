@@ -13,7 +13,7 @@ import type { ScanResult, Track } from './lib/library'
 import { classify, loadOverrides, saveOverrides, type KindOverrides } from './lib/kind'
 import { usePlayer, type Player } from './lib/usePlayer'
 import { usePlaylists } from './lib/playlists'
-import { getFontScale, isNative, scanDevice } from './lib/native'
+import { getFontScale, isNative, onLibraryChanged, refreshLibrary, scanDevice } from './lib/native'
 import { cardKey, receiveUrl, useCards } from './lib/church'
 import { IncomingSheet } from './ui/Church'
 import { load, save } from './lib/store'
@@ -57,7 +57,8 @@ export default function App() {
   // 앱을 다시 볼 때·곡 추가 창을 열 때 휴대폰에 새로 받은 곡을 다시 찾는다(이미 있던 곡은 그대로 둔다)
   useEffect(() => {
     if (!isNative || !raw) return
-    setRescanner(async () => {
+    setRescanner(async (deep) => {
+      if (deep) await refreshLibrary()
       const r = await scanDevice().catch(() => null)
       if (!r) return 0
       const old = rawRef.current
@@ -67,8 +68,12 @@ export default function App() {
       if (added || r.tracks.length !== old.tracks.length) setRaw({ ...r, tracks: r.tracks.map((t) => had.get(t.id) ?? t) })
       return added
     })
-    const h = CapApp.addListener('resume', () => { rescan() })
-    return () => { setRescanner(null); h.then((x) => x.remove()) }
+    // 돌아온 직후에는 휴대폰이 방금 받은 곡을 아직 목록에 올리지 못했을 수 있어, 조금 뒤에 한 번 더 찾는다
+    let again = 0
+    const h = CapApp.addListener('resume', () => { rescan(); clearTimeout(again); again = window.setTimeout(() => rescan(true), 5000) })
+    // 앱을 켜 둔 채로 곡이 들어와도(받기·옮기기) 바로 찾는다
+    const off = onLibraryChanged(() => { rescan(true) })
+    return () => { setRescanner(null); clearTimeout(again); off(); h.then((x) => x.remove()) }
   }, [!!raw]) // eslint-disable-line react-hooks/exhaustive-deps
   const scan = useMemo<ScanResult | null>(() => {
     if (!raw) return null

@@ -73,6 +73,12 @@ public class MusicScanPlugin extends Plugin {
     }
 
     private AudioDeviceCallback deviceCallback;
+    // 휴대폰 음악 목록이 바뀌면(새 곡을 받음·지움) 화면에 알려 준다
+    private android.database.ContentObserver libObserver;
+    private final Handler libHandler = new Handler(Looper.getMainLooper());
+    private final Runnable libNotify = () -> notifyListeners("libraryChanged", new JSObject());
+    // 휴대폰이 길이를 아직 모르는 곡의 길이(경로|크기 → ms). 한 번 잰 것은 다시 재지 않는다.
+    private static final java.util.Map<String, Long> durCache = new java.util.concurrent.ConcurrentHashMap<>();
     private BroadcastReceiver volumeReceiver;
 
     @Override
@@ -115,6 +121,19 @@ public class MusicScanPlugin extends Plugin {
             new IntentFilter("android.media.VOLUME_CHANGED_ACTION"),
             ContextCompat.RECEIVER_EXPORTED
         );
+        // 받는 중에는 여러 번 바뀌므로 2초 조용해진 뒤 한 번만 알린다
+        libObserver = new android.database.ContentObserver(libHandler) {
+            @Override
+            public void onChange(boolean self) {
+                libHandler.removeCallbacks(libNotify);
+                libHandler.postDelayed(libNotify, 2000);
+            }
+        };
+        try {
+            getContext().getContentResolver().registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, libObserver);
+        } catch (Exception ignored) {
+            libObserver = null;
+        }
     }
 
     @Override
@@ -127,6 +146,10 @@ public class MusicScanPlugin extends Plugin {
         if (deviceCallback != null) {
             AudioManager am = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
             am.unregisterAudioDeviceCallback(deviceCallback);
+        }
+        libHandler.removeCallbacks(libNotify);
+        if (libObserver != null) {
+            try { getContext().getContentResolver().unregisterContentObserver(libObserver); } catch (Exception ignored) {}
         }
     }
 
@@ -601,7 +624,9 @@ public class MusicScanPlugin extends Plugin {
         // 벨소리·알림음·알람은 빼고 음악·팟캐스트·오디오북만
         String kinds = MediaStore.Audio.Media.IS_MUSIC + " != 0 OR " + MediaStore.Audio.Media.IS_PODCAST + " != 0"
             + (q ? " OR " + MediaStore.Audio.Media.IS_AUDIOBOOK + " != 0" : "");
-        String sel = "(" + kinds + ") AND " + MediaStore.Audio.Media.DURATION + " >= ?";
+        // 방금 받은 곡은 휴대폰이 길이를 아직 적지 않았을 수 있다(빈 값·0). 그런 곡은 아래에서 직접 잰다.
+        String D = MediaStore.Audio.Media.DURATION;
+        String sel = "(" + kinds + ") AND (" + D + " >= ? OR " + D + " IS NULL OR " + D + " <= 0)";
         String[] args = { String.valueOf(minMs) };
 
         JSArray out = new JSArray();
@@ -619,6 +644,11 @@ public class MusicScanPlugin extends Plugin {
                         skipped++;
                         continue;
                     }
+                    long durMs = c.getLong(5);
+                    if (durMs <= 0) {
+                        durMs = measure(path, c.getLong(8));
+                        if (durMs < minMs) continue;
+                    }
                     String[] parts = path.split("/");
                     JSObject t = new JSObject();
                     t.put("id", c.getLong(0));
@@ -626,7 +656,7 @@ public class MusicScanPlugin extends Plugin {
                     t.put("artist", c.getString(2));
                     t.put("album", c.getString(3));
                     t.put("albumId", c.getLong(4));
-                    t.put("duration", c.getLong(5) / 1000.0);
+                    t.put("duration", durMs / 1000.0);
                     t.put("path", path);
                     t.put("folder", parts.length > 1 ? parts[parts.length - 2] : "");
                     t.put("added", c.getLong(7));
@@ -650,6 +680,50 @@ public class MusicScanPlugin extends Plugin {
         ret.put("tracks", out);
         ret.put("skippedFolder", skipped);
         call.resolve(ret);
+    }
+
+    /** 휴대폰이 길이를 모르는 곡의 길이(ms)를 파일에서 직접 잰다. 못 재면 0. */
+    private long measure(String path, long size) {
+        String key = path + "|" + size;
+        Long had = durCache.get(key);
+        if (had != null) return had;
+        long ms = 0;
+        android.media.MediaMetadataRetriever m = new android.media.MediaMetadataRetriever();
+        try {
+            m.setDataSource(path);
+            String d = m.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
+            if (d != null) ms = Long.parseLong(d);
+        } catch (Exception ignored) {
+            // 아직 받는 중이거나 읽을 수 없는 파일
+        } finally {
+            try { m.release(); } catch (Exception ignored) {}
+        }
+        // 받는 중이면 다음에 다시 재야 하므로, 잰 것만 기억한다
+        if (ms > 0) durCache.put(key, ms);
+        return ms;
+    }
+
+    /** 휴대폰에 음악·다운로드 폴더를 다시 살펴보라고 시킨다(목록에 아직 안 올라온 곡). 끝나거나 6초가 지나면 돌아온다. */
+    @PluginMethod
+    public void refresh(PluginCall call) {
+        // 안드로이드 9 이하는 폴더째 살피기가 되지 않는다
+        if (Build.VERSION.SDK_INT < 29 || getPermissionState(alias()) != PermissionState.GRANTED) { call.resolve(); return; }
+        java.util.ArrayList<String> dirs = new java.util.ArrayList<>();
+        for (String d : new String[]{ Environment.DIRECTORY_MUSIC, Environment.DIRECTORY_DOWNLOADS }) {
+            java.io.File f = Environment.getExternalStoragePublicDirectory(d);
+            if (f != null && f.isDirectory()) dirs.add(f.getAbsolutePath());
+        }
+        if (dirs.isEmpty()) { call.resolve(); return; }
+        final java.util.concurrent.atomic.AtomicInteger left = new java.util.concurrent.atomic.AtomicInteger(dirs.size());
+        final java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean(false);
+        final Runnable finish = () -> { if (done.compareAndSet(false, true)) call.resolve(); };
+        libHandler.postDelayed(finish, 6000);
+        try {
+            android.media.MediaScannerConnection.scanFile(getContext(), dirs.toArray(new String[0]), null,
+                (p, u) -> { if (left.decrementAndGet() <= 0) libHandler.post(finish); });
+        } catch (Exception e) {
+            libHandler.post(finish);
+        }
     }
 
     /** 앨범 그림을 작은 JPEG로 돌려준다. 없으면 빈 값. */

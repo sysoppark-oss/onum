@@ -367,7 +367,7 @@ export function AddSongs({ tracks, has, onAdd, onClose }: { tracks: Track[]; has
   const [, bump] = useState(0)
   // 휴대폰에 새로 받은 곡이 있으면 열 때 바로 찾아 온다
   const [look, setLook] = useState<'idle' | 'busy' | number>('idle')
-  const find = useCallback(async (force: boolean) => { setLook('busy'); setLook(await rescan(force)) }, [])
+  const find = useCallback(async (force: boolean) => { setLook('busy'); setLook(await rescan(force, force)) }, [])
   useEffect(() => { if (canRescan()) find(false) }, [find])
   // 최근 이레 안에 받은 곡을 맨 위에 따로(찾는 글자가 없을 때)
   const fresh = useMemo(() => {
