@@ -1,5 +1,5 @@
 // 「음악」: 찾고, 고른 순서대로 듣기
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { fmt, type ScanResult, type Track } from '../lib/library'
 import { findRange, matches } from '../lib/hangul'
 import type { Player, Repeat } from '../lib/usePlayer'
@@ -9,7 +9,10 @@ import { byLecture, lectureOf, natural } from '../lib/kind'
 import { load, save } from '../lib/store'
 import { tx } from "../lib/i18n";
 import { ChooseListSheet, LevelSheet, RepeatSheet, TrimSheet } from './Sheets'
+import { canRescan, rescan } from '../lib/rescan'
 
+type Sort = 'name' | 'recent' | 'often'
+const SORTS: [Sort, string][] = [['name', tx("가나다")], ['recent', tx("최근 받은 순")], ['often', tx("자주 들은 순")]]
 type By = 'program' | 'singer' | 'original' | 'folder'
 interface Group { by: By; name: string | null }
 const BY_LABEL: Record<By, string> = { program: tx("프로그램"), singer: tx("부른 사람"), original: tx("원곡"), folder: tx("폴더") }
@@ -66,6 +69,48 @@ export function MusicScreen({ tracks: all, scan, player, lists, onPlayed, onKind
     const x = info(t)
     return matches(x.song, q) || matches(x.singer, q) || matches(x.original, q) || matches(x.program, q) || matches(t.album, q) || matches(t.title, q)
   }), [tracks, q, group])
+
+  // 순서: 가나다(새로 받은 곡은 맨 위) · 최근 받은 순 · 자주 들은 순
+  const [sort, setSortState] = useState<Sort>(() => { const s = load<Sort>('libSort', 'name'); return SORTS.some((x) => x[0] === s) ? s : 'name' })
+  const setSort = (s: Sort) => { setSortState(s); save('libSort', s) }
+  // 최근 이레 안에 받은 곡
+  const fresh = useMemo(() => {
+    const since = Date.now() - 7 * 864e5
+    return new Set(tracks.filter((t) => t.added > since).map((t) => t.id))
+  }, [tracks])
+  const plays = player.plays
+  const shown = useMemo(() => {
+    if (sort === 'recent') return [...filtered].sort((a, b) => b.added - a.added)
+    if (sort === 'often') return [...filtered].sort((a, b) => (plays[b.id] ?? 0) - (plays[a.id] ?? 0))
+    if (q || !fresh.size) return filtered
+    return [...filtered.filter((t) => fresh.has(t.id)).sort((a, b) => b.added - a.added), ...filtered.filter((t) => !fresh.has(t.id))]
+  }, [filtered, sort, q, fresh, plays])
+  const freshShown = useMemo(() => shown.reduce((n, t) => n + (fresh.has(t.id) ? 1 : 0), 0), [shown, fresh])
+
+  // 새로 받은 곡 다시 찾기: 「다시 찾기」를 누르거나 맨 위에서 아래로 당긴다
+  const [look, setLook] = useState<'idle' | 'busy'>('idle')
+  const find = useCallback(async () => {
+    if (!canRescan()) return
+    setLook('busy'); setNote('')
+    const n = await rescan(true, true)
+    setLook('idle')
+    setNote(n > 0 ? tx("새로 받은 곡 {0}곡을 찾았어요", n) : tx("새로 받은 곡이 없어요"))
+  }, [])
+  const [pull, setPull] = useState<'no' | 'pull' | 'ready'>('no')
+  const pullY = useRef<number | null>(null)
+  const pullRef = useRef(pull)
+  pullRef.current = pull
+  const touch = canRescan() ? {
+    onTouchStart: (e: React.TouchEvent) => { pullY.current = window.scrollY <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null },
+    onTouchMove: (e: React.TouchEvent) => {
+      if (pullY.current == null) return
+      const d = e.touches[0].clientY - pullY.current
+      const next = window.scrollY > 0 || d < 24 ? 'no' : d > 90 ? 'ready' : 'pull'
+      if (next !== pullRef.current) setPull(next)
+    },
+    onTouchEnd: () => { pullY.current = null; if (pullRef.current === 'ready') find(); if (pullRef.current !== 'no') setPull('no') },
+    onTouchCancel: () => { pullY.current = null; setPull('no') },
+  } : {}
 
   const names = useMemo(() => {
     if (!group || group.name != null) return []
@@ -140,7 +185,8 @@ export function MusicScreen({ tracks: all, scan, player, lists, onPlayed, onKind
   )
 
   return (
-    <div className={'page lib' + (picked.length && !talk ? ' picking' : '')}>
+    <div className={'page lib' + (picked.length && !talk ? ' picking' : '')} {...touch}>
+      {(pull !== 'no' || look === 'busy') && <p className="pullnote" role="status">{look === 'busy' ? tx("새로 받은 곡을 찾는 중…") : pull === 'ready' ? tx("놓으면 새로 받은 곡을 찾아요") : tx("더 당기면 새로 받은 곡을 찾아요")}</p>}
       <h1>{tx("음악")}</h1>
       {talks.length > 0 && (
         <div className="seg-top" role="group" aria-label={tx("음악과 강의")}>
@@ -164,10 +210,18 @@ export function MusicScreen({ tracks: all, scan, player, lists, onPlayed, onKind
       {group && group.by !== 'program' && group.name != null && (
         <button className="crumb" onClick={() => setGroup({ by: group.by, name: null })}><Icon n="back" s={18} />{BY_LABEL[group.by]} · {group.name}</button>
       )}
+      {!showNames && (
+        <div className="sortrow">
+          <div className="sorts" role="radiogroup" aria-label={tx("곡 순서")}>
+            {SORTS.map(([id, label]) => <button key={id} role="radio" aria-checked={sort === id} className={sort === id ? 'on' : undefined} onClick={() => setSort(id)}>{label}</button>)}
+          </div>
+          {canRescan() && <button className="textlink" onClick={find} disabled={look === 'busy'}>{tx("다시 찾기")}</button>}
+        </div>
+      )}
       <p className="found num" role="status">
         {showNames ? tx("{0} {1}명", BY_LABEL[group!.by], nf.format(names.length))
           : q ? tx("'{0}' · {1}곡 찾았어요", q, nf.format(filtered.length))
-            : tx("{0}곡{1}", nf.format(filtered.length), !group && hidden > 0 ? tx(" · 짧은 소리·녹음 {0}개는 뺐어요", nf.format(hidden)) : '')}
+            : tx("{0}곡{1}", nf.format(filtered.length), freshShown > 0 ? tx(" · 새로 받은 곡 {0}곡", nf.format(freshShown)) : !group && hidden > 0 ? tx(" · 짧은 소리·녹음 {0}개는 뺐어요", nf.format(hidden)) : '')}
       </p>
       {note && <p className="done-note" role="status">{note}</p>}
       {!showNames && filtered.length === 0 && (
@@ -183,7 +237,7 @@ export function MusicScreen({ tracks: all, scan, player, lists, onPlayed, onKind
           </li>
         )} />
       ) : (
-        <VirtualList items={filtered} className="list two" render={(t) => {
+        <VirtualList items={shown} className="list two" render={(t) => {
           const x = info(t)
           const at = picked.indexOf(t.id)
           const now = player.current?.id === t.id
@@ -196,9 +250,9 @@ export function MusicScreen({ tracks: all, scan, player, lists, onPlayed, onKind
               <button className="pick" aria-pressed={at >= 0} onClick={() => pick(t.id)} aria-label={tx("{0} 고르기", x.song)}>
                 <span className="dot num" aria-hidden="true">{at >= 0 ? at + 1 : ''}</span>
               </button>
-              <button className="lmain" aria-current={now ? 'true' : undefined} {...lp(() => setMenu(t))} onClick={() => player.playFrom(filtered, t.id)}>
+              <button className="lmain" aria-current={now ? 'true' : undefined} {...lp(() => setMenu(t))} onClick={() => player.playFrom(shown, t.id)}>
                 <span className="x">
-                  <span className="x1"><Hl text={x.song} q={q} /></span>
+                  <span className="x1">{fresh.has(t.id) && <b className="newb">{tx("새 곡")}</b>}<Hl text={x.song} q={q} /></span>
                   <span className="x2">{parts.length ? parts.flatMap((p, i) => (i ? [' · ', p] : [p])) : t.album || ' '}</span>
                 </span>
                 <span className="d num">{t.duration ? fmt(t.duration) : ''}</span>

@@ -2,7 +2,7 @@
 //  · 세기 → 크기, 곡 빠르기 → 떠오르는 속도, 고음 → 살랑살랑 흔들림, 저음 → 묵직하게 솟음
 //  · 몇 개는 그림 바로 위에 남아 맴돌다가, 곡이 끝나는 순간 한꺼번에 흩어진다
 //  · 누르면 톡 터진다(재생에는 영향 없음)
-import { NOTE_AMOUNTS, NOTE_COLORS, PATH, getNoteAmount, getNoteColor, getWordColor, getWords, shapeFor, wordFor, type Glyph, type NoteColor } from '../lib/glyph'
+import { NOTE_AMOUNTS, NOTE_COLORS, NOTE_ICON_K, PATH, getNoteAmount, getNoteColor, getNoteMove, getWordColor, getWords, shapeFor, wordFor, type Glyph, type NoteColor } from '../lib/glyph'
 import { tx } from '../lib/i18n'
 
 /** 설정에서 고른 선 색(여러 색이면 null: 그림이 준 색을 그대로) */
@@ -19,7 +19,7 @@ type RGB = [number, number, number]
 export interface Burst { x: number; y: number; col: RGB; power: number; side: number; bright: number; tempo: number }
 interface P {
   k: string; x: number; y: number; vx: number; vy: number; s: number; rot: number; vr: number; col: RGB
-  age: number; life: number; sway: number; w: number; ph: number; kind: 'fly' | 'keep' | 'bit' | 'text'; tx: number; ty: number; t?: string; wd?: string; rise?: boolean
+  age: number; life: number; sway: number; w: number; ph: number; kind: 'fly' | 'keep' | 'bit' | 'text'; tx: number; ty: number; t?: string; wd?: string; rise?: boolean; m?: 'bloom' | 'spread'
 }
 const paths = new Map<string, Path2D>()
 const pathOf = (k: string) => { let p = paths.get(k); if (!p) { p = new Path2D(PATH[k]); paths.set(k, p) } return p }
@@ -61,7 +61,8 @@ export class Floaters {
     if (flying >= cap) return
     // 천천히 올라가므로 고르게 띄운다(한꺼번에 몰리지 않게)
     const now = performance.now()
-    if (now - this.lastEmit < (this.up + 60) / 34 * 1000 / cap) return
+    const mv = this.reduce ? 'rise' : getNoteMove()
+    if (now - this.lastEmit < (mv === 'rise' ? (this.up + 60) / 34 * 1000 : 3000) / cap) return
     this.lastEmit = now
     const col = pickColor() ?? b.col
     // 소리가 아주 세지거나 고음이 확 올라온 순간: 여러 개 대신 다섯 배쯤 큰 것 하나(몇 초에 한 번만)
@@ -72,8 +73,8 @@ export class Floaters {
     for (let c = 0; c < count; c++) {
       const heavy = 1 - b.bright
       const base = this.small ? 9 : 13
-      const s = (base + b.power * (this.small ? 9 : 15) + heavy * 3 + Math.random() * 2) * (big ? 1.65 : 1)
       const wd = wordFor(this.n, tx) ?? undefined
+      const s = (base + b.power * (this.small ? 9 : 15) + heavy * 3 + Math.random() * 2) * (big ? 1.65 : 1) * (wd ? 1 : NOTE_ICON_K)
       const t = b.tempo
       const p: P = {
         k: shapeFor(g, this.n++, b), wd, x: big ? Math.max(this.W * 0.25, Math.min(this.W * 0.75, b.x)) : b.x + (Math.random() - 0.5) * 8, y: b.y + this.up, s, col: wd ? pickColor(getWordColor()) ?? b.col : col,
@@ -83,8 +84,20 @@ export class Floaters {
         w: 1.6 + b.bright * 2.6, ph: Math.random() * 6.28, kind: 'fly', tx: 0, ty: 0,
       }
       // 대부분은 화면 맨 위(상태 표시줄)까지 쭉 올라가 사라진다. 몇 개만 그림 바로 위에 머문다(곡 끝에 흩어질 것들)
-      const stay = !big && !this.reduce && Math.random() < 0.25
-      if (!stay) {
+      const stay = mv === 'rise' && !big && !this.reduce && Math.random() < 0.25
+      if (mv === 'bloom') {
+        // 번지기: 그림 위 여기저기에서 제자리로 크게 번지며 흐려진다
+        p.m = mv; p.rise = true; p.vx = 0; p.vy = 0; p.vr = 0; p.sway = 0
+        p.x = Math.max(24, Math.min(this.W - 24, b.x + (Math.random() - 0.5) * this.W * 0.6))
+        p.y = Math.max(30, p.y - Math.random() * Math.min(this.up, 240))
+        p.life = 2.4 + Math.random() * 0.9
+      } else if (mv === 'spread') {
+        // 흩어지기: 소리가 난 자리에서 사방으로 날아가며 흐려진다
+        const a = Math.random() * Math.PI * 2, v = 38 + Math.random() * 30
+        p.m = mv; p.rise = true; p.vx = Math.cos(a) * v; p.vy = Math.sin(a) * v; p.sway = 0; p.vr *= 0.4
+        p.y -= Math.min(this.up * 0.3, 60)
+        p.life = 3.2 + Math.random() * 1
+      } else if (!stay) {
         // 아지랑이 피어오르듯: 느리게, 좌우로 살랑이며, 은은하게
         const dist = Math.max(40, p.y - 6), v = 26 + 12 * b.power + Math.random() * 6
         p.rise = true; p.vy = -v; p.life = dist / v; p.vx = 0
@@ -142,8 +155,13 @@ export class Floaters {
     for (const p of this.ps) {
       p.age += dt
       if (p.kind === 'fly') {
-        if (!p.rise) { p.vy *= Math.exp(-dt * 0.6); p.vy -= 6 * dt } // 머무는 것만 천천히 둥실, 나머지는 같은 빠르기로 쭉
-        p.vx *= Math.exp(-dt * 1.2)
+        if (p.m) {
+          // 번지기는 제자리, 흩어지기는 서서히 느려지며 멀어진다
+          const k = Math.exp(-dt * 0.3); p.vx *= k; p.vy *= k
+        } else {
+          if (!p.rise) { p.vy *= Math.exp(-dt * 0.6); p.vy -= 6 * dt } // 머무는 것만 천천히 둥실, 나머지는 같은 빠르기로 쭉
+          p.vx *= Math.exp(-dt * 1.2)
+        }
         p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt
         if (p.age >= p.life) {
           // 몇 개는 그림 바로 위에 남아 맴돈다(곡 끝에 흩어질 것들)
@@ -165,6 +183,7 @@ export class Floaters {
       const t = p.age / p.life
       let a = p.kind === 'keep' ? Math.min(0.5, p.age * 1.5) : p.rise ? 0.8 * (t < 0.08 ? t / 0.08 : t > 0.8 ? Math.max(0, (1 - t) / 0.2) : 1) : t < 0.12 ? t / 0.12 : t > 0.6 ? Math.max(0, (1 - t) / 0.4) : 1
       if (p.kind === 'bit') a = 1 - t
+      if (p.m) a = 0.85 * (t < 0.1 ? t / 0.1 : Math.pow(Math.max(0, 1 - (t - 0.1) / 0.9), 1.3))
       if (p.kind === 'text') {
         const ta = t < 0.2 ? t / 0.2 : t > 0.7 ? Math.max(0, (1 - t) / 0.3) : 1
         x.save(); x.globalAlpha = ta * 0.85
@@ -178,7 +197,8 @@ export class Floaters {
       }
       const sx = p.kind === 'keep' ? Math.sin(p.ph + p.age * 1.2) * 3 : Math.sin(p.ph + p.age * p.w) * p.sway * Math.min(1, p.age * 3)
       const sy = p.kind === 'keep' ? Math.cos(p.ph + p.age * 0.9) * 2 : 0
-      const grow = p.kind === 'fly' ? 0.5 + 0.5 * Math.min(1, p.age / 0.18) : 1
+      const e = 1 - Math.pow(1 - Math.min(1, t), 3) // 처음엔 빨리, 끝으로 갈수록 느리게
+      const grow = p.m === 'bloom' ? (p.wd ? 0.8 + 0.8 * e : 0.6 + 2 * e) : p.kind === 'fly' ? (0.5 + 0.5 * Math.min(1, p.age / 0.18)) * (p.m ? 1 + 0.2 * t : 1) : 1
       const [r, g, b] = p.col
       if (p.wd) {
         // 낱말: 또렷하게 읽히도록 채운 글자로(13px보다 작게 그리지 않는다)

@@ -376,6 +376,13 @@ button.rowbtn:active { background: var(--sf); }
 .groups span { color: var(--ink2); font-weight: 500; margin-left: 4px; }
 .groups button.on span { color: inherit; opacity: .7; }
 .crumb { margin-top: 12px; align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; font-size: 15px; font-weight: 700; }
+.sortrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.sortrow .textlink { align-self: auto; flex-shrink: 0; min-height: 44px; }
+.sorts { display: flex; min-width: 0; margin-left: -10px; }
+.sorts button { min-height: 44px; padding: 0 10px; font-size: 14px; font-weight: 600; color: var(--ink2); white-space: nowrap; }
+.sorts button.on { color: var(--ink); font-weight: 800; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
+.sortrow + .found { margin-top: 6px; }
+.pullnote { margin: -6px 0 8px; text-align: center; font-size: 13px; font-weight: 600; color: var(--ink2); }
 .found { margin-top: 16px; font-size: 13px; font-weight: 600; color: var(--ink2); }
 .page > .done-note { margin-top: 10px; }
 .list { margin: 4px -4px 0; }
@@ -692,6 +699,23 @@ label.pick:focus-within { outline: 3px solid var(--now); outline-offset: 2px; }
 @keyframes note-haze { from { transform: translateX(-5px); } to { transform: translateX(5px); } }
 .notes i > * { animation: note-haze 2.8s ease-in-out infinite alternate; }
 .notes i.nm > * { animation: none; }
+/* 움직임 고르기: 번지기(제자리에서 크게 번지며 흐려짐) · 흩어지기(사방으로 날아가며 흐려짐) */
+.notes i.bloom, .notes i.spread { bottom: var(--oy, 0px); animation-timing-function: cubic-bezier(.22, .7, .3, 1); }
+.notes i.bloom { animation-name: note-bloom; }
+.notes i.spread { animation-name: note-spread; }
+.notes i.bloom > *, .notes i.spread > * { animation: none; }
+/* 크게 번져도 선은 가늘게 그대로 */
+.notes i.bloom svg * { vector-effect: non-scaling-stroke; }
+@keyframes note-bloom {
+  0% { transform: translate(-50%, 50%) scale(.5); opacity: 0; }
+  12% { transform: translate(-50%, 50%) scale(1); opacity: .85; }
+  100% { transform: translate(-50%, 50%) scale(2.6); opacity: 0; }
+}
+@keyframes note-spread {
+  0% { transform: translate(-50%, 50%) scale(.6); opacity: 0; }
+  10% { transform: translate(calc(-50% + .12 * var(--dx)), calc(50% + .12 * var(--dy))) scale(1); opacity: .85; }
+  100% { transform: translate(calc(-50% + var(--dx)), calc(50% + var(--dy))) scale(1.2) rotate(var(--r)); opacity: 0; }
+}
 
 /* 내 편집곡 */
 .sub-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

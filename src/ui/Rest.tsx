@@ -29,7 +29,7 @@ import { kindOf, useCards, useChurch } from '../lib/church'
 import { live, setViz, useViz, VIZ } from '../lib/viz'
 import { ChurchCard, ChurchPage, NaverBtn } from './Church'
 import { VERSE_SPEEDS, type VerseSpeed } from './VerseStrip'
-import { GLYPHS, GlyphChip, MY_WORDS_MAX, MY_WORD_LEN, NOTE_AMOUNTS, NOTE_COLORS, NOTE_TEXTS, WORD_GROUPS, setGlyph, setNoteAmount, setNoteColor, setWords, useGlyph, useNoteAmount, useNoteColor, useWords } from '../lib/glyph'
+import { GLYPHS, GlyphChip, MY_WORDS_MAX, MY_WORD_LEN, NOTE_AMOUNTS, NOTE_COLORS, NOTE_MOVES, NOTE_TEXTS, WORD_GROUPS, setGlyph, setNoteAmount, setNoteColor, setNoteMove, setWords, useGlyph, useNoteAmount, useNoteColor, useNoteMove, useWords } from '../lib/glyph'
 import { jred } from './JRed'
 
 const REPO = 'https://github.com/sysoppark-oss/onum'
@@ -127,6 +127,7 @@ export function SettingsScreen({ easy, setEasy, onFolders, battery, onBattery, v
   const glyph = useGlyph()
   const noteColor = useNoteColor()
   const noteAmount = useNoteAmount()
+  const noteMove = useNoteMove()
   const words = useWords()
   const [newWord, setNewWord] = useState('')
   const addWord = () => {
@@ -218,6 +219,17 @@ export function SettingsScreen({ easy, setEasy, onFolders, battery, onBattery, v
                   <button key={a.id} role="radio" aria-checked={noteAmount === a.id} className={noteAmount === a.id ? 'on' : undefined} onClick={() => setNoteAmount(a.id)}>{tx(a.name)}</button>
                 ))}
               </div>
+            </div>
+          )}
+          {notesOn && (
+            <div className="ntpick">
+              <span className="ntpick-l" id="nm-l">{tx("움직임")}</span>
+              <div className="ntamt" role="radiogroup" aria-labelledby="nm-l">
+                {NOTE_MOVES.map((a) => (
+                  <button key={a.id} role="radio" aria-checked={noteMove === a.id} className={noteMove === a.id ? 'on' : undefined} onClick={() => setNoteMove(a.id)}>{tx(a.name)}</button>
+                ))}
+              </div>
+              <p className="hint-s">{noteMove === 'bloom' ? tx("제자리에서 크게 번지며 사라져요") : noteMove === 'spread' ? tx("사방으로 흩어지며 사라져요") : tx("화면 위까지 천천히 올라가요")}</p>
             </div>
           )}
           {notesOn && (

@@ -48,6 +48,10 @@ export default function App() {
   // 같은 곡 정리로 빼 둔 곡(파일은 그대로), 같은 곡이 아니라고 한 묶음
   const [hiddenIds, setHiddenIds] = useState<string[]>(() => load('hiddenIds', []))
   const [notSame, setNotSame] = useState<string[]>(() => load('notSame', []))
+  const hiddenRef = useRef(hidden)
+  hiddenRef.current = hidden
+  const [newN, setNewN] = useState(0)
+  const newTimer = useRef(0)
   const hide: Hide = useMemo(() => ({
     ids: hiddenIds,
     hide: (ids) => setHiddenIds((o) => { const n = [...new Set([...o, ...ids])]; save('hiddenIds', n); return n }),
@@ -65,6 +69,9 @@ export default function App() {
       if (!old) return 0
       const had = new Map(old.tracks.map((t) => [t.id, t]))
       const added = r.tracks.filter((t) => !had.has(t.id)).length
+      // 새 곡이 들어왔다고 잠깐 알린다(가져오지 않는 폴더의 곡은 세지 않는다)
+      const seen = r.tracks.filter((t) => !had.has(t.id) && !hiddenRef.current.includes(t.folder)).length
+      if (seen) { setNewN(seen); clearTimeout(newTimer.current); newTimer.current = window.setTimeout(() => setNewN(0), 4000) }
       if (added || r.tracks.length !== old.tracks.length) setRaw({ ...r, tracks: r.tracks.map((t) => had.get(t.id) ?? t) })
       return added
     })
@@ -234,7 +241,8 @@ export default function App() {
           ))}
         </nav>
       )}
-      {vol.flash && (tab !== 'now' || easy) && (
+      {newN > 0 && <p className="toast" role="status">{tx("새 곡 {0}곡이 들어왔어요", newN)}</p>}
+      {vol.flash && !newN && (tab !== 'now' || easy) && (
         <p className={'toast' + (loud ? ' over' : '')} role="status">{tx("음량 ")}<span className="num">{vol.percent}%</span>{loud && tx(" · 권장 음량을 넘었어요")}</p>
       )}
       <AiBar hidden={!!aiT} lift={!easy && tab === 'now'} wide={!(player.current && tab !== 'now' && !easy)} onOpen={(id) => { const t = raw.tracks.find((x) => x.id === id); if (t) setAiT(t) }} />

@@ -90,6 +90,17 @@ export function setNoteAmount(a: NoteAmount) { na = a; save('noteAmount', a); su
 export const useNoteColor = () => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f) } }, () => nc)
 export const useNoteAmount = () => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f) } }, () => na)
 
+/* 움직임: 제자리에서 번지며 사라지기 · 사방으로 흩어지기 · 위로 오르기 */
+export type NoteMove = 'bloom' | 'spread' | 'rise'
+export const NOTE_MOVES: { id: NoteMove; name: string }[] = [{ id: 'bloom', name: '번지기' }, { id: 'spread', name: '흩어지기' }, { id: 'rise', name: '오르기' }]
+let nmv: NoteMove = load<NoteMove>('noteMove', 'bloom')
+if (!NOTE_MOVES.some((x) => x.id === nmv)) nmv = 'bloom'
+export const getNoteMove = () => nmv
+export function setNoteMove(m: NoteMove) { nmv = m; save('noteMove', m); subs.forEach((f) => f()) }
+export const useNoteMove = () => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f) } }, () => nmv)
+/** 모양 크기(배). 글자는 그대로 */
+export const NOTE_ICON_K = 1.4
+
 /* 떠오르는 글자: 모양 대신(또는 섞어서) 낱말이 떠오른다. 낱말은 묶음에서 고르고, 직접 넣을 수도 있다 */
 export type NoteText = 'off' | 'only' | 'mix'
 export const NOTE_TEXTS: { id: NoteText; name: string }[] = [{ id: 'off', name: '모양만' }, { id: 'only', name: '글자만' }, { id: 'mix', name: '모양과 글자' }]

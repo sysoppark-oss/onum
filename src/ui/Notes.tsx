@@ -2,12 +2,12 @@
 // 지금 자리의 소리 크기(미리 잰 소리 모양)가 클수록 자주, 크게 떠오른다.
 import { useEffect, useRef, useState } from 'react'
 import { BARS } from '../lib/shape'
-import { GlyphIcon, NOTE_AMOUNTS, NOTE_COLORS, getNoteAmount, getNoteColor, getWordColor, getWords, shapeFor, useGlyph, wordFor } from '../lib/glyph'
+import { GlyphIcon, NOTE_AMOUNTS, NOTE_COLORS, NOTE_ICON_K, getNoteAmount, getNoteMove, getNoteColor, getWordColor, getWords, shapeFor, useGlyph, wordFor } from '../lib/glyph'
 import { tx } from '../lib/i18n'
 import { cardName } from '../lib/church'
 
 const TINTS = ['var(--tg-pink)', 'var(--tg-purple)', 'var(--now)', 'var(--tg-green)', 'var(--tg-orange)']
-interface N { id: number; x: number; g: string; c: string; s: number; dx: number; r: number; d: number; t?: string; w?: string; big?: boolean; up?: number }
+interface N { id: number; x: number; g: string; c: string; s: number; dx: number; r: number; d: number; t?: string; w?: string; big?: boolean; up?: number; m?: 'bloom' | 'spread'; oy?: number; dy?: number }
 
 export function NoteFloat({ playing, ratio, bars }: { playing: boolean; ratio: number; bars: number[] | null }) {
   const glyph = useGlyph()
@@ -34,7 +34,8 @@ export function NoteFloat({ playing, ratio, bars }: { playing: boolean; ratio: n
       const am = NOTE_AMOUNTS.find((x) => x.id === getNoteAmount()) ?? NOTE_AMOUNTS[1]
       if (Math.random() > (0.18 + loud * 0.7) * am.k) return
       // 천천히 올라가므로 고르게 띄운다: 한꺼번에 몰려 올라갔다가 한참 비지 않게
-      if (Date.now() - lastSpawn.current < (rise() / 34 * 1000) / am.max) return
+      const mv = getNoteMove()
+      if (Date.now() - lastSpawn.current < (mv === 'rise' ? rise() / 34 * 1000 : 3000) / am.max) return
       lastSpawn.current = Date.now()
       const id = ++seq.current
       // 아주 가끔, 곡에서 가장 큰 자리에서 카드 이름이 은은하게 떠오른다
@@ -48,15 +49,29 @@ export function NoteFloat({ playing, ratio, bars }: { playing: boolean; ratio: n
       const word = wordFor(id, tx) ?? undefined
       const col = tint(word ? getWordColor() : getNoteColor())
       // 소리가 아주 세진 순간: 여러 개 대신 다섯 배쯤 큰 것 하나(몇 초에 한 번만)
-      if (getWords().big && loud > 0.85 && Date.now() - lastBig.current > 6000) {
+      const k = word ? 1 : NOTE_ICON_K
+      const isBig = getWords().big && loud > 0.85 && Date.now() - lastBig.current > 6000
+      if (mv !== 'rise') {
+        // 번지기: 파형 위 여기저기에서 제자리로 크게 번지며 흐려진다. 흩어지기: 지금 자리 위에서 사방으로 날아가며 흐려진다
+        if (isBig) lastBig.current = Date.now()
+        const top = rise()
+        const s = (12 + loud * 8 + Math.random() * 3) * k * (isBig ? 1.65 : 1)
+        const a = Math.random() * Math.PI * 2, far = 90 + Math.random() * 90
+        const n: N = mv === 'bloom'
+          ? { id, m: mv, x: Math.min(88, Math.max(12, r * 100 + (Math.random() - 0.5) * 60)), oy: 24 + Math.random() * Math.min(top * 0.5, 240), g: shapeFor(gRef.current, id), c: col, w: word, s, dx: 0, r: 0, d: 2400 + Math.random() * 900 }
+          : { id, m: mv, x: Math.min(75, Math.max(25, r * 100)), oy: Math.min(top * 0.35, 170), g: shapeFor(gRef.current, id), c: col, w: word, s, dx: Math.cos(a) * far, dy: Math.sin(a) * far, r: (Math.random() - 0.5) * 40, d: 3200 + Math.random() * 1000 }
+        setNotes((old) => old.length >= am.max ? old : [...old, n])
+        return
+      }
+      if (isBig) {
         lastBig.current = Date.now()
-        setNotes((old) => old.length >= am.max ? old : [...old, { id, x: Math.min(70, Math.max(30, r * 100)), g: shapeFor(gRef.current, id), c: col, s: (12 + loud * 8) * 1.65, dx: (Math.random() - 0.5) * 10, r: (Math.random() - 0.5) * 12, d: rise() / 30 * 1000, up: rise(), w: word, big: true }])
+        setNotes((old) => old.length >= am.max ? old : [...old, { id, x: Math.min(70, Math.max(30, r * 100)), g: shapeFor(gRef.current, id), c: col, s: (12 + loud * 8) * 1.65 * k, dx: (Math.random() - 0.5) * 10, r: (Math.random() - 0.5) * 12, d: rise() / 30 * 1000, up: rise(), w: word, big: true }])
         return
       }
       const n: N = {
         id, x: Math.min(86, Math.max(14, r * 100 + (Math.random() - 0.5) * 6)), // 양 끝의 시간 글자와 겹치지 않게
         g: shapeFor(gRef.current, id), c: col, w: word,
-        s: 12 + loud * 8 + Math.random() * 3, dx: (Math.random() - 0.5) * 22, r: (Math.random() - 0.5) * 34,
+        s: (12 + loud * 8 + Math.random() * 3) * k, dx: (Math.random() - 0.5) * 22, r: (Math.random() - 0.5) * 34,
         d: rise() / (28 + Math.random() * 12) * 1000, up: rise(),
       }
       setNotes((old) => old.length >= am.max ? old : [...old, n])
@@ -67,8 +82,8 @@ export function NoteFloat({ playing, ratio, bars }: { playing: boolean; ratio: n
   return (
     <span className="notes" aria-hidden="true" ref={box}>
       {notes.map((n) => (
-        <i key={n.id} className={n.t ? 'nm' : n.big ? 'big' : undefined} onAnimationEnd={() => drop(n.id)}
-          style={{ left: `${n.x}%`, color: n.c, fontSize: `${n.s}px`, animationDuration: `${n.d}ms`, ['--dx' as string]: `${n.dx}px`, ['--rise' as string]: `${Math.round(n.up ?? 200)}px`, ['--r' as string]: `${n.r}deg` }}>
+        <i key={n.id} className={n.t ? 'nm' : n.m ? n.m : n.big ? 'big' : undefined} onAnimationEnd={() => drop(n.id)}
+          style={{ left: `${n.x}%`, color: n.c, fontSize: `${n.s}px`, animationDuration: `${n.d}ms`, ['--dx' as string]: `${n.dx}px`, ['--rise' as string]: `${Math.round(n.up ?? 200)}px`, ['--r' as string]: `${n.r}deg`, ['--oy' as string]: `${Math.round(n.oy ?? 0)}px`, ['--dy' as string]: `${Math.round(n.dy ?? 0)}px` }}>
           {n.t ? <b className="note-name">{n.t}</b> : n.w ? <b className="note-word" style={{ fontSize: `${Math.max(13, Math.round(n.s * (n.big ? 0.7 : 0.85)))}px` }}>{n.w}</b> : <GlyphIcon k={n.g} s={Math.round(n.s)} line />}
         </i>
       ))}
