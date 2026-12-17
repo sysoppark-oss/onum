@@ -1,5 +1,6 @@
-import json, os, subprocess, wave, numpy as np, sherpa_onnx
-st=json.load(open('/tmp/film/steps-cards-kara.json'))
+import json, os, sys, subprocess, wave, numpy as np, sherpa_onnx
+st=json.load(open(sys.argv[1]))
+if len(sys.argv)>2: st={k:v for k,v in st.items() if k in sys.argv[2:]}
 d='/tmp/tts/vits-mimic3-ko_KO-kss_low'
 tts=sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(vits=sherpa_onnx.OfflineTtsVitsModelConfig(model=d+'/ko_KO-kss_low.onnx',tokens=d+'/tokens.txt',data_dir=d+'/espeak-ng-data'),num_threads=2)))
 SR=22050; FPS=30
@@ -25,4 +26,5 @@ for clip,steps in st.items():
     os.replace(out+'.part.mp4',out)
     meta[clip]={'sec':round(total),'steps':[t for _,t in steps]}
     print(clip, round(total,1),'s', os.path.getsize(out)//1024,'KB')
-json.dump(meta,open('/tmp/film/out/meta.json','w'),ensure_ascii=False,indent=1)
+old=json.load(open('/tmp/film/out/meta.json')) if os.path.exists('/tmp/film/out/meta.json') else {}
+old.update(meta); json.dump(old,open('/tmp/film/out/meta.json','w'),ensure_ascii=False,indent=1)

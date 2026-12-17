@@ -129,6 +129,37 @@ async def kara(b):
     await shot(pg,'kara4','반주와 섞어 저장을 누르면, 내 목록의 내가 부른 노래에 모입니다.', sv)
     await ctx.close()
 
+async def kara5(b):
+    ctx,pg=await fresh(b)
+    await tab(pg,'쉼').click(); await pg.wait_for_timeout(400)
+    await pg.locator('button', has_text='곡을 고르면').first.click(); await pg.wait_for_timeout(500)
+    await pg.locator('[role=dialog] li button', has_text='첫눈 오는 길').click(); await pg.wait_for_timeout(1200)
+    D=pg.get_by_role('dialog').last
+    par=lambda l: l.locator('xpath=..')
+    ai=D.get_by_role('button', name='AI로 가수 목소리 지우기')
+    await shot(pg,'kara5','노래연습 화면에서, 에이아이로 가수 목소리 지우기를 누릅니다.', ai)
+    await ai.click(); await pg.wait_for_timeout(9000)
+    stop=D.get_by_role('button', name='그만 만들기')
+    box=par(stop) if await stop.count() else None
+    await shot(pg,'kara5','휴대폰이 곡을 직접 계산해서, 목소리만 떼어 낸 깨끗한 반주를 만듭니다. 처음 한 번은 곡 길이에 따라 몇 분 걸립니다.', box)
+    await pg.wait_for_timeout(60000)
+    await shot(pg,'kara5','기다리는 동안 다른 메뉴로 가거나 화면을 꺼도 계속 만듭니다. 다 되면 알려 줍니다.', box)
+    done=D.get_by_role('button', name='원곡으로')
+    for i in range(200):
+        if not await stop.count(): break
+        await pg.wait_for_timeout(5000)
+        if i%6==0: print('..', i*5, await D.locator('text=/\\d+%/').first.inner_text() if await D.locator('text=/\\d+%/').count() else '', flush=True)
+    print('ai waited', i*5, 's', await done.count(), flush=True)
+    await pg.wait_for_timeout(800)
+    await pg.screenshot(path=SHOTS+'_dbg_ai.jpg', type='jpeg', full_page=True)
+    print(await pg.evaluate("[...document.querySelectorAll('[role=dialog] button')].map(b=>b.textContent.trim().slice(0,18))"))
+    keep=D.get_by_role('radio', name='다 지우기')
+    await shot(pg,'kara5','다 만들면, 가수 목소리를 다 지울지, 조금 남길지, 많이 남길지 고릅니다. 조금 남기면 따라 부르기 쉽습니다.', par(keep) if await keep.count() else None)
+    orig=D.get_by_role('radio', name='원곡으로')
+    await shot(pg,'kara5','원곡으로를 누르면 원래 노래가 나오고, 에이아이 반주로를 누르면 다시 반주가 나옵니다.', par(orig) if await orig.count() else None)
+    await shot(pg,'kara5','한 번 만든 반주는 저장되어, 다음부터는 바로 나옵니다. 노래는 휴대폰 밖으로 나가지 않습니다.')
+    await ctx.close()
+
 async def main():
     async with async_playwright() as p:
         b=await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--autoplay-policy=no-user-gesture-required','--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream'])
