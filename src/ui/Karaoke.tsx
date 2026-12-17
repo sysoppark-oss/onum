@@ -1,5 +1,6 @@
 // 노래연습 화면: 플레이어와 따로 연다. 목소리 줄이기·키·빠르기를 고르고 부르거나 녹음한다.
 // 가사는 사용자가 넣고 「톡」 눌러 박자를 맞춘다. 녹음은 이 휴대폰 안에만 둔다.
+import { HelpClips, KARA_CLIPS } from './HelpClips'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Track } from '../lib/library'
 import type { Player } from '../lib/usePlayer'
@@ -574,6 +575,7 @@ function KaraHelp({ onClose }: { onClose: () => void }) {
   return (
     <Sheet label={tx("노래연습 사용법")} onClose={onClose} tall>
       <h2 className="q">{tx("노래연습 사용법")}</h2>
+      <HelpClips clips={KARA_CLIPS} />
       <ol className="cue-help">{HELP.map(([h, d]) => <li key={h}><b>{tx(h)}</b><span>{tx(d)}</span></li>)}</ol>
       <button className="go" onClick={onClose}>{tx("알겠어요")}</button>
     </Sheet>

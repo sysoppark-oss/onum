@@ -73,11 +73,11 @@ export function RestScreen({ player, music }: { player: Player; music: Track[] }
 
 
       {/* 카드: 한 구절 바로 아래, 쉼을 열면 함께 보이게 */}
-      <h2 className="sub">{tx("교회 · 선물 카드")}</h2>
+      <h2 className="sub">{tx("선물 · 커플 · 감사 카드")}</h2>
       {church && <div className="chtop"><ChurchCard c={church} foot={kindOf(church) === 'church' ? <NaverBtn c={church} /> : undefined} /></div>}
       <button className="card-btn" onClick={() => setChOpen(true)}>
         <Icon n="cards" s={22} />
-        <span className="x"><b>{tx("카드 관리")}</b><span>{cards.list.length ? tx("받은 카드 {0} · 보낸 카드 {1}", cards.list.filter((e) => !e.mine).length, cards.list.filter((e) => e.mine).length) : tx("교회 이름, 선물·축하, 커플 이름을 화면 맨 위에")}</span></span>
+        <span className="x"><b>{tx("카드 관리")}</b><span>{cards.list.length ? tx("받은 카드 {0} · 보낸 카드 {1}", cards.list.filter((e) => !e.mine).length, cards.list.filter((e) => e.mine).length) : tx("선물·커플·감사 카드를 화면 맨 위에")}</span></span>
         <Icon n="chev" s={18} />
       </button>
 

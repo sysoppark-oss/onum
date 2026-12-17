@@ -483,6 +483,12 @@ export function usePlayer(tracks: Track[]) {
   }, [softPlay, softPause])
 
   const pause = softPause
+  // 사용법 영상을 틀 때: 설명 목소리와 겹치지 않게 멈춘다
+  useEffect(() => {
+    const f = () => { if (!audio.current.paused) softPause() }
+    window.addEventListener('onum:quiet', f)
+    return () => window.removeEventListener('onum:quiet', f)
+  }, [softPause])
 
   const seek = useCallback((sec: number) => { audio.current.currentTime = sec }, [])
 

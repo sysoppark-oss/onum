@@ -391,6 +391,18 @@ button.rowbtn:active { background: var(--sf); }
 .sorts button.on { color: var(--ink); font-weight: 800; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
 .sortrow + .found { margin-top: 6px; }
 .pullnote { margin: -6px 0 8px; text-align: center; font-size: 13px; font-weight: 600; color: var(--ink2); }
+.hclips { margin: 4px 0 18px; }
+.hclips-h { margin-bottom: 6px; font-size: 14px; font-weight: 700; color: var(--ink2); }
+.hclips ul { display: flex; flex-direction: column; gap: 6px; }
+.hclip-b { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 16px 8px 10px; border-radius: 16px; background: var(--sf); text-align: left; }
+.hclip-b b { flex: 1; min-width: 0; font-size: 16px; font-weight: 700; color: var(--ink); }
+.hclip-b .num { font-size: 14px; font-weight: 600; color: var(--ink2); }
+.hclip-i { display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; background: var(--ink); color: var(--on-ink); flex-shrink: 0; }
+.hclip-i svg { fill: currentColor; stroke: none; margin-left: 2px; }
+.hclip-v { margin: 8px 0 6px; }
+.hclip-v video { display: block; width: auto; max-width: 100%; height: min(62vh, 560px); margin: 0 auto; aspect-ratio: 720 / 1520; border-radius: 14px; background: #000; box-shadow: 0 0 0 1px var(--line); }
+.hclip-v ol { margin: 12px 4px 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; list-style: decimal; }
+.hclip-v ol li { font-size: 15px; line-height: 1.5; color: var(--ink2); }
 .found { margin-top: 16px; font-size: 13px; font-weight: 600; color: var(--ink2); }
 .page > .done-note { margin-top: 10px; }
 .list { margin: 4px -4px 0; }

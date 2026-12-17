@@ -1,0 +1,138 @@
+import asyncio, json, glob, sys
+from playwright.async_api import async_playwright
+BASE='http://localhost:4173/'
+SHOTS='/tmp/film/shots/'
+STEPS={}   # clip -> [(shot, narration)]
+RING="""(b)=>{let r=document.getElementById('__ring');if(!r){r=document.createElement('div');r.id='__ring';document.body.appendChild(r)}
+r.style.cssText=`position:fixed;left:${b.x-6}px;top:${b.y-6}px;width:${b.width+12}px;height:${b.height+12}px;border:3px solid #FF4D2E;border-radius:16px;box-shadow:0 0 0 3px rgba(255,255,255,.95),0 0 0 9999px rgba(0,0,0,.3);z-index:2147483647;pointer-events:none;box-sizing:border-box`}"""
+async def shot(pg, clip, text, loc=None, wait=350):
+    n=len(STEPS.setdefault(clip,[]))+1; name=f'{clip}-{n}'
+    if loc is not None:
+        if isinstance(loc,str): loc=pg.locator(loc).first
+        await loc.evaluate("e=>e.scrollIntoView({block:'center'})"); await pg.wait_for_timeout(250)
+        b=await loc.bounding_box(); await pg.evaluate(RING,b)
+    await pg.wait_for_timeout(wait)
+    await pg.screenshot(path=SHOTS+name+'.jpg', type='jpeg', quality=92)
+    await pg.evaluate("document.getElementById('__ring')?.remove()")
+    STEPS[clip].append((name,text))
+async def fresh(b, music=True):
+    ctx=await b.new_context(locale='ko-KR', viewport={'width':360,'height':760}, device_scale_factor=2, has_touch=True, is_mobile=True, permissions=['clipboard-read','clipboard-write','microphone'])
+    pg=await ctx.new_page(); pg.on('pageerror', lambda e: print('PAGEERR',e))
+    await pg.goto(BASE); await pg.evaluate("localStorage.clear(); localStorage.setItem('onum.cardHelp','true'); localStorage.setItem('onum.karaHelp','true')"); await pg.reload()
+    if music:
+        await pg.locator('input[type=file][accept*="audio"]').set_input_files(sorted(glob.glob('/tmp/film/music/*.mp3')))
+        await pg.locator('button.go').click(); await pg.wait_for_timeout(800)
+    return ctx,pg
+tab=lambda pg,n: pg.get_by_role('button', name=n, exact=True)
+
+async def cards(b):
+    # 보내는 사람 쪽에서 카드를 하나 만들어 링크를 얻는다(받기 장면용)
+    ctx0,p0=await fresh(b)
+    await tab(p0,'쉼').click(); await p0.locator('button', has_text='카드').first.click(); await p0.wait_for_timeout(300)
+    await p0.get_by_role('button', name='새 카드 만들기').click(); await p0.wait_for_timeout(300)
+    await p0.get_by_role('radio', name='감사').click(); await p0.locator('#ch-n').fill('어머니, 고맙습니다'); await p0.locator('#ch-f').fill('아들 정근 드림')
+    pw=p0.locator('input[type=password]'); await pw.nth(0).fill('1234'); await pw.nth(1).fill('1234')
+    await p0.get_by_role('button', name='카드 만들기').click(); await p0.wait_for_timeout(1500)
+    await p0.get_by_role('button', name='링크 보내기').click(); await p0.wait_for_timeout(400)
+    link=[w for w in (await p0.evaluate("navigator.clipboard.readText()")).split() if w.startswith('http')][0]
+    await ctx0.close()
+
+    ctx,pg=await fresh(b)
+    # C1 만들기
+    await tab(pg,'쉼').click(); await pg.wait_for_timeout(300)
+    await shot(pg,'card1','쉼 탭에서 카드 관리를 누릅니다.', pg.locator('button', has_text='카드').first)
+    await pg.locator('button', has_text='카드').first.click(); await pg.wait_for_timeout(400)
+    await shot(pg,'card1','새 카드 만들기를 누릅니다.', pg.get_by_role('button', name='새 카드 만들기'))
+    await pg.get_by_role('button', name='새 카드 만들기').click(); await pg.wait_for_timeout(400)
+    await shot(pg,'card1','선물, 커플, 감사 가운데 종류를 고릅니다.', '.chf-kinds')
+    await pg.locator('#ch-n').fill('김은혜 님께'); await pg.locator('#ch-f').fill('박정근 드림')
+    await shot(pg,'card1','받는 분과 보내는 분을 적으면, 위에 카드가 미리 보입니다.', '.chf-prev')
+    await pg.get_by_role('radio', name='구유와 별').click()
+    await shot(pg,'card1','카드 그림은 스물네 가지 가운데 고릅니다.', pg.get_by_role('radio', name='구유와 별'))
+    pw=pg.locator('input[type=password]'); await pw.nth(0).fill('1234'); await pw.nth(1).fill('1234')
+    await shot(pg,'card1','고칠 때 쓸 비밀번호를 정합니다. 잊으면 고칠 수 없으니, 꼭 적어 두세요.', '.chf-pw')
+    await shot(pg,'card1','카드 만들기를 누르면 완성입니다.', pg.get_by_role('button', name='카드 만들기'))
+    await pg.get_by_role('button', name='카드 만들기').click(); await pg.wait_for_timeout(1500)
+    # C2 보내기
+    await shot(pg,'card2','만든 카드를 열면, 이렇게 카드가 보입니다.', '.chc')
+    await shot(pg,'card2','아래에 큐알 코드가 있습니다. 받는 분이 휴대폰 카메라로 찍으면 카드가 열립니다.', '.chq-box')
+    await shot(pg,'card2','멀리 있는 분에게는 링크 보내기를 눌러, 카톡이나 문자로 보냅니다.', pg.get_by_role('button', name='링크 보내기'))
+    # C4 고치기
+    await shot(pg,'card4','내가 만든 카드를 열고, 아래에서 카드 고치기를 누릅니다.', pg.get_by_role('button', name='카드 고치기'))
+    await pg.get_by_role('button', name='카드 고치기').click(); await pg.wait_for_timeout(400)
+    await pg.locator('input[type=password]').fill('1234')
+    await shot(pg,'card4','만들 때 정한 비밀번호를 넣습니다.', 'input[type=password]')
+    await pg.get_by_role('button', name='다음').click(); await pg.wait_for_timeout(1200)
+    await pg.locator('#ch-n').fill('사랑하는 김은혜 님께')
+    await shot(pg,'card4','내용을 고칩니다.', '.chf-prev')
+    await shot(pg,'card4','저장한 뒤 큐알이나 링크를 다시 보내면, 받은 분의 카드도 새것으로 바뀝니다.', pg.get_by_role('button', name='고친 카드 저장'))
+    await pg.get_by_role('button', name='고친 카드 저장').click(); await pg.wait_for_timeout(1200)
+    await shot(pg,'card4','비밀번호를 잊었다면, 이 내용으로 새 카드 만들기를 눌러 새 비밀번호로 다시 만듭니다.', pg.get_by_role('button', name='이 내용으로 새 카드 만들기'))
+    # C3 받기
+    await pg.keyboard.press('Escape'); await pg.wait_for_timeout(300); await pg.keyboard.press('Escape'); await pg.wait_for_timeout(300)
+    await tab(pg,'지금').click(); await pg.wait_for_timeout(300)
+    await pg.evaluate("h=>{location.hash=h}", link.split('#')[1]); await pg.wait_for_timeout(1200)
+    await shot(pg,'card3','받은 링크나 큐알을 열면, 카드를 받았다는 창이 뜹니다.')
+    await shot(pg,'card3','지금 쓰기를 누르면 바로 내 화면에 붙습니다. 담아 두기만 할 수도 있습니다.', pg.get_by_role('button', name='지금 쓰기'))
+    await pg.get_by_role('button', name='지금 쓰기').click(); await pg.wait_for_timeout(600)
+    await tab(pg,'지금').click(); await pg.wait_for_timeout(500)
+    await shot(pg,'card3','재생 화면 맨 위에 카드가 이렇게 보입니다.', '.acard.ac-bar')
+    await tab(pg,'쉼').click(); await pg.locator('button', has_text='카드').first.click(); await pg.wait_for_timeout(500)
+    await shot(pg,'card3','받은 카드와 보낸 카드는 목록에 모여 있습니다. 눌러서 다른 카드로 바꿔 쓸 수 있습니다.', pg.locator('.chrow').last)
+    await ctx.close()
+
+async def kara(b):
+    ctx,pg=await fresh(b)
+    await tab(pg,'음악').click(); await pg.wait_for_timeout(300)
+    await pg.locator('.list .lmain').first.click(); await pg.wait_for_timeout(600)
+    await tab(pg,'지금').click(); await pg.wait_for_timeout(500)
+    await shot(pg,'kara1','곡을 듣다가, 위에 있는 노래연습을 누르면 바로 그 곡으로 시작합니다.', '.kara-open')
+    await tab(pg,'쉼').click(); await pg.wait_for_timeout(400)
+    kb=pg.locator('button', has_text='곡을 고르면').first
+    await shot(pg,'kara1','쉼 탭의 노래연습에서 부를 곡을 고를 수도 있습니다.', kb)
+    await kb.click(); await pg.wait_for_timeout(500)
+    rows=pg.locator('[role=dialog] li button')
+    await shot(pg,'kara1','곡을 찾아서, 부르기를 누릅니다.', rows.nth(1))
+    await rows.nth(1).click(); await pg.wait_for_timeout(1200)
+    await shot(pg,'kara1','노래연습 화면이 열립니다. 가사를 넣어 두면 노래를 따라 가사가 나옵니다.')
+    D=pg.get_by_role('dialog').last
+    par=lambda l: l.locator('xpath=..')
+    # kara2 목소리 줄이기
+    await D.get_by_role('radio', name='많이').click(); await pg.wait_for_timeout(300)
+    await shot(pg,'kara2','가수 목소리를 그대로, 조금, 많이, 최대 가운데 골라 바로 줄일 수 있습니다.', par(D.get_by_role('radio', name='많이')))
+    ai=D.get_by_role('button', name='AI로 가수 목소리 지우기')
+    await shot(pg,'kara2','더 깨끗한 반주를 원하면, 에이아이로 가수 목소리 지우기를 누릅니다.', ai)
+    await shot(pg,'kara2','처음 한 번은 몇 분 걸립니다. 다른 메뉴로 가거나 화면을 꺼도 계속 만들고, 다 되면 알려 줍니다.', ai)
+    await shot(pg,'kara2','다 만든 뒤에는, 가수 목소리를 다 지울지, 조금 남길지, 많이 남길지 고를 수 있습니다. 노래는 휴대폰 밖으로 나가지 않습니다.', ai)
+    # kara3 키·빠르기
+    up=D.get_by_role('button', name='키 올리기')
+    await up.click(); await up.click(); await pg.wait_for_timeout(300)
+    await shot(pg,'kara3','키는 반음씩 올리고 내립니다. 가운데를 누르면 원래 키로 돌아갑니다.', par(up))
+    await D.get_by_role('radio', name='느리게').click(); await pg.wait_for_timeout(300)
+    await shot(pg,'kara3','빠르기는 느리게, 보통, 빠르게 가운데 고릅니다. 빠르기를 바꿔도 키는 그대로입니다.', par(D.get_by_role('radio', name='느리게')))
+    await shot(pg,'kara3','고른 키와 빠르기는 곡마다 기억합니다.', par(up))
+    await D.get_by_role('radio', name='보통').click()
+    # kara4 부르고 저장
+    mic=D.get_by_role('button', name='마이크 켜서 크기 맞추기')
+    await shot(pg,'kara4','먼저 마이크 켜서 크기 맞추기를 눌러, 내 목소리 크기를 맞춥니다.', mic)
+    rec=D.get_by_role('button', name='녹음하며 부르기')
+    await shot(pg,'kara4','녹음하며 부르기를 누르면, 반주가 나오고 내 노래가 녹음됩니다. 이어폰을 끼면 더 깨끗합니다.', rec)
+    await rec.click(); await pg.wait_for_timeout(6000)
+    stop=D.get_by_role('button', name='그만 부르기')
+    await shot(pg,'kara4','다 부르면, 그만 부르기를 누릅니다.', stop)
+    await stop.click(); await pg.wait_for_timeout(2500)
+    await pg.screenshot(path=SHOTS+'_dbg_res.jpg', type='jpeg', full_page=True)
+    print(await pg.evaluate("[...document.querySelectorAll('[role=dialog] button')].map(b=>b.textContent.trim().slice(0,18))"))
+    listen=pg.get_by_role('button', name='들어보기')
+    await shot(pg,'kara4','점수가 나옵니다. 들어보기로 내 노래를 들어 보고, 박자와 목소리 크기를 맞춥니다.', listen)
+    sv=pg.get_by_role('button', name='반주와 섞어 저장')
+    await shot(pg,'kara4','반주와 섞어 저장을 누르면, 내 목록의 내가 부른 노래에 모입니다.', sv)
+    await ctx.close()
+
+async def main():
+    async with async_playwright() as p:
+        b=await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--autoplay-policy=no-user-gesture-required','--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream'])
+        for f in sys.argv[1:]: await globals()[f](b)
+        await b.close()
+    json.dump(STEPS, open('/tmp/film/steps-'+'-'.join(sys.argv[1:])+'.json','w'), ensure_ascii=False, indent=1)
+asyncio.run(main())

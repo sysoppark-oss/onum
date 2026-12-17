@@ -1,0 +1,11 @@
+# 사용법 영상 다시 만들기
+
+`public/help/*.mp4`(카드 4편·노래연습 4편)는 실제 앱 화면을 찍고 합성 목소리를 입혀 만든다.
+
+1. `npx vite build && npx vite preview --port 4173`
+2. 시연용 곡 몇 개를 `/tmp/film/music/`에 「가수 - 제목.mp3」 이름으로 둔다(저장소에는 넣지 않는다).
+3. `python3 film.py cards kara` — 화면을 찍어 `/tmp/film/shots/`에, 장면과 설명 글을 `steps-cards-kara.json`에 남긴다.
+4. `python3 make.py` — 설명 글을 목소리로 바꾸고(sherpa-onnx 1.x + vits-mimic3-ko_KO-kss_low) 장면마다 붙여 `/tmp/film/out/*.mp4`로 만든다.
+5. mp4를 `public/help/`에 넣고, `src/ui/HelpClips.tsx`의 길이(sec)와 설명 글을 `out/meta.json`에 맞춘다.
+
+화면 글자나 순서를 바꿨으면 그 절차의 영상도 다시 찍는다. 목소리가 읽기 어려운 말(AI, QR)은 대본에 소리 나는 대로(에이아이, 큐알) 적는다.

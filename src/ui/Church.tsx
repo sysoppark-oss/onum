@@ -11,6 +11,7 @@ import { isNative, openWeb } from '../lib/native'
 import { tx } from '../lib/i18n'
 import { Icon, Sheet } from './common'
 import { Page } from './Sheets'
+import { CARD_CLIPS, HelpClips } from './HelpClips'
 
 
 
@@ -115,7 +116,7 @@ function CardHome({ onOpen, onMake }: { onOpen: (k: string) => void; onMake: () 
   return (
     <div className="chm">
       <div className="cue-subrow chm-top">
-        <span className="cue-sub">{tx("화면 맨 위에 교회·선물·축하 이름을 띄워요")}</span>
+        <span className="cue-sub">{tx("화면 맨 위에 선물·커플·감사 카드를 띄워요")}</span>
         <button className="textlink" onClick={() => setHelp(true)}>{tx("사용법")}</button>
       </div>
       <h2 className="sub">{tx("지금 쓰는 카드")}</h2>
@@ -152,6 +153,7 @@ function CardHelp({ onClose }: { onClose: () => void }) {
   return (
     <Sheet label={tx("카드 사용법")} onClose={onClose} tall>
       <h2 className="q">{tx("카드 사용법")}</h2>
+      <HelpClips clips={CARD_CLIPS} />
       <ol className="cue-help">
         {CARD_HELP.map(([h, d]) => <li key={h}><b>{tx(h)}</b><span>{tx(d)}</span></li>)}
       </ol>
