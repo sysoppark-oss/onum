@@ -5,7 +5,8 @@ import { load, save } from '../lib/store'
 import { GLYPHS, GlyphChip, type Glyph } from '../lib/glyph'
 import QRCode from 'qrcode'
 import { Share } from '@capacitor/share'
-import { addCard, dateText, josa, PLATES, plateOf, type Plate as PlateKind, type Tpl, answer, appLink, bad, cardKey, code, create, edit, joint, kindOf, LIMIT, lineOf, link, markMine, naverUrl, pickCard, removeCard, unlock, useCards, type Entry, useChurch, useIncoming, type CardInput, type Church, type Kind } from '../lib/church'
+import { ARTS, ART_LAYOUT, CardArt, type Art } from '../lib/cardart'
+import { addCard, dateText, josa, artOf, type Tpl, answer, appLink, bad, cardKey, code, create, edit, joint, kindOf, LIMIT, lineOf, link, markMine, naverUrl, pickCard, removeCard, unlock, useCards, type Entry, useChurch, useIncoming, type CardInput, type Church, type Kind } from '../lib/church'
 import { isNative, openWeb } from '../lib/native'
 import { tx } from '../lib/i18n'
 import { Icon, Sheet } from './common'
@@ -25,14 +26,17 @@ export function topText(c: Face): string {
 /** 명판 아랫줄 글: 「2026. 11. 26. 박정근 드림」(없으면 빈 글) */
 export const bottomText = (c: Face) => [dateText(c.d), c.from ? tx("{0} 드림", c.from) : ''].filter(Boolean).join(' ')
 
-/** 명판: 쇠판·나무판에 새긴 것처럼. bar = 지금 화면 맨 위, big = 카드·첫 화면 */
+/** 카드 겉모습: 검은 바탕에 금빛 선 그림, 그 위에 이름. bar = 지금 화면 맨 위 작은 띠, big = 카드·첫 화면 */
 export function Plate({ c, size = 'big' }: { c: Face; size?: 'bar' | 'big' }) {
   const bottom = bottomText(c)
+  const art = artOf(c)
   return (
-    <span className={`nplate nplate-${plateOf(c)} np-${size}`}>
-      <i className="l" aria-hidden="true" /><i className="r" aria-hidden="true" />
-      <b>{topText(c)}</b>
-      {bottom && <span className="nplate-b">{bottom}</span>}
+    <span className={`acard ac-${size} al-${ART_LAYOUT[art]}`}>
+      <CardArt id={art} thumb={size === 'bar'} />
+      <span className="ac-t">
+        <b>{topText(c)}</b>
+        {bottom && <span className="ac-b">{bottom}</span>}
+      </span>
     </span>
   )
 }
@@ -133,8 +137,8 @@ function CardHome({ onOpen, onMake }: { onOpen: (k: string) => void; onMake: () 
 }
 
 const CARD_HELP: [string, string][] = [
-  ["카드가 뭐예요", "받는 분의 온음 화면 맨 위에 명판을 붙여 주는 카드예요. 「○○의 온음 플레이어」처럼 새겨져요. 교회 이름이나 커플 이름도 새길 수 있어요."],
-  ["만들기", "「새 카드 만들기」에서 종류를 고르고 받는 분과 보내는 분을 적어요. 명판 재질과 떠오르는 모양도 골라요."],
+  ["카드가 뭐예요", "받는 분의 온음 화면 맨 위에 이름을 붙여 주는 카드예요. 「○○의 온음 플레이어」처럼 보여요. 선물·커플·감사의 마음을 담을 수 있어요."],
+  ["만들기", "「새 카드 만들기」에서 종류를 고르고 받는 분과 보내는 분을 적어요. 카드 그림과 떠오르는 모양도 골라요."],
   ["비밀번호", "만들 때 정한 비밀번호가 있어야 나중에 고칠 수 있어요. 잊으면 아무도 고칠 수 없으니 꼭 적어 두세요."],
   ["보내기", "보낸 카드에서 카드를 열고 QR을 보여 주거나 「링크 보내기」를 눌러요. 휴대폰 카메라로 QR을 찍어도 열려요."],
   ["받기", "받은 링크나 QR을 열면 「지금 쓰기」나 「받은 카드에 담아 두기」를 골라요. 보낸 분을 아실 때만 넣어 주세요."],
@@ -161,7 +165,7 @@ export function ChurchCard({ c, foot }: { c: Church; foot?: React.ReactNode }) {
   const kind = kindOf(c)
   return (
     <div className={'chc ' + kind}>
-      <p className="chc-k">{tx(KIND_LAB[kind])}</p>
+      <p className="chc-k">{tx(kind === 'gift' && !c.tpl && !lineOf(c) ? "감사" : KIND_LAB[kind])}</p>
       <Plate c={{ ...c, line: lineOf(c) }} />
       {foot}
     </div>
@@ -223,35 +227,41 @@ function ChurchView({ e, on, onEdit, onList }: { e: Entry; on: boolean; onEdit: 
 }
 
 // 고르는 모양: 선물은 문구 틀(받는 분 이름만 넣으면 완성), 나머지는 이름+이어지는 말(고쳐 쓸 수 있음)
-const PRESETS: { id: string; label: string; kind: Kind; tpl?: Tpl; name: string; line: string; q?: string; g: Glyph }[] = [
-  { id: 'of', label: "선물", kind: 'gift', tpl: 'of', name: "예) 김은혜 님", line: '', g: 'heart' },
-  { id: 'only', label: "오직 한 분", kind: 'gift', tpl: 'only', name: "예) 김은혜 님", line: '', g: 'star' },
-  { id: 'free', label: "직접 쓰기", kind: 'gift', name: "예) 사랑하는 어머니", line: "의 온음 플레이어", g: 'spark' },
-  { id: 'church', label: "교회", kind: 'church', name: "예) 맑은물속교회", line: "에서 드리는 온음", q: "예) 맑은물속교회 평창", g: 'note' },
-  { id: 'couple', label: "커플", kind: 'couple', name: "예) 강빛", line: "함께 듣는 온음", q: "예) 주빛", g: 'heart' },
+// 감사는 적은 말이 그대로 보인다(이어지는 말 없음). 교회 카드는 새로 만드는 목록에는 없고, 예전에 만든 것을 고칠 때만 나온다.
+type Preset = { id: string; label: string; kind: Kind; tpl?: Tpl; name: string; line: string; q?: string; g: Glyph; art: Art }
+const PRESETS: Preset[] = [
+  { id: 'of', label: "선물", kind: 'gift', tpl: 'of', name: "예) 김은혜 님", line: '', g: 'heart', art: 'star' },
+  { id: 'couple', label: "커플", kind: 'couple', name: "예) 강빛", line: "함께 듣는 온음", q: "예) 주빛", g: 'heart', art: 'cana' },
+  { id: 'thanks', label: "감사", kind: 'gift', name: "예) 어머니, 고맙습니다", line: '', g: 'petal', art: 'loaves' },
+  { id: 'only', label: "오직 한 분", kind: 'gift', tpl: 'only', name: "예) 김은혜 님", line: '', g: 'star', art: 'sheep' },
+  { id: 'free', label: "직접 쓰기", kind: 'gift', name: "예) 사랑하는 어머니", line: "의 온음 플레이어", g: 'spark', art: 'harp' },
 ]
-type Preset = typeof PRESETS[number]
+const CHURCH_PRESET: Preset = { id: 'church', label: "교회", kind: 'church', name: "예) 맑은물속교회", line: "에서 드리는 온음", q: "예) 맑은물속교회 평창", g: 'note', art: 'light' }
+const ALL_PRESETS = [...PRESETS, CHURCH_PRESET]
 const presetOf = (c?: Church): Preset => {
   if (!c) return PRESETS[0]
   const k = kindOf(c)
-  return PRESETS.find((p) => p.kind === k && p.tpl === c.tpl) ?? PRESETS.find((p) => p.kind === k && !p.tpl)!
+  if (k === 'gift' && !c.tpl) return ALL_PRESETS.find((p) => p.id === (lineOf(c) ? 'free' : 'thanks'))!
+  return ALL_PRESETS.find((p) => p.kind === k && p.tpl === c.tpl) ?? ALL_PRESETS.find((p) => p.kind === k && !p.tpl)!
 }
 const sample = (s?: string) => (s ? tx(s).replace(/^예\)\s*|^e\.g\.\s*|^例\)\s*/, '') : '')
 
 function ChurchForm({ init, onDone }: { init?: Church; onDone: (v: CardInput, pw?: string) => Promise<void> }) {
   const [pre, setPre] = useState<Preset>(presetOf(init))
   const [v, setV] = useState<CardInput>({ kind: init ? kindOf(init) : PRESETS[0].kind, tpl: init ? init.tpl : PRESETS[0].tpl, name: init?.name ?? '', line: init ? lineOf(init) : tx(PRESETS[0].line), q: init?.q ?? '', g: init?.g ?? presetOf(init).g,
-    from: init?.from ?? '', date: init ? !!init.d : true, plate: init ? plateOf(init) : 'brass' })
+    from: init?.from ?? '', date: init ? !!init.d : true, plate: init ? artOf(init) : PRESETS[0].art })
   const gTouched = useRef(!!init?.g)
+  const artTouched = useRef(!!init)
+  const kinds = init && kindOf(init) === 'church' ? ALL_PRESETS : PRESETS
   const [pw, setPw] = useState(''), [pw2, setPw2] = useState('')
   const [err, setErr] = useState<'' | 'name' | 'q' | 'lure' | 'pw' | 'pw2'>('')
   const [busy, setBusy] = useState(false)
   const first = useRef<HTMLInputElement>(null)
   const pick = (p: Preset) => {
     // 이어지는 말을 손대지 않았으면 새 종류의 말로 바꾼다
-    const touched = v.line.trim() && !PRESETS.some((x) => x.line && tx(x.line) === v.line)
+    const touched = v.line.trim() && !ALL_PRESETS.some((x) => x.line && tx(x.line) === v.line)
     setPre(p)
-    setV({ ...v, kind: p.kind, tpl: p.tpl, line: p.tpl ? '' : touched ? v.line : tx(p.line), q: p.kind === v.kind ? v.q : '', g: gTouched.current ? v.g : p.g })
+    setV({ ...v, kind: p.kind, tpl: p.tpl, line: p.tpl || p.id === 'thanks' ? '' : touched ? v.line : tx(p.line), q: p.kind === v.kind ? v.q : '', g: gTouched.current ? v.g : p.g, plate: artTouched.current ? v.plate : p.art })
     setErr('')
   }
   const submit = async (e: React.FormEvent) => {
@@ -267,14 +277,14 @@ function ChurchForm({ init, onDone }: { init?: Church; onDone: (v: CardInput, pw
     try { await onDone(v, pw) } finally { setBusy(false) }
   }
   const f = (k: keyof CardInput) => (e: React.ChangeEvent<HTMLInputElement>) => { setV({ ...v, [k]: e.target.value }); setErr('') }
-  const nameLabel = v.kind === 'church' ? tx("교회 이름") : v.kind === 'couple' ? tx("내 이름") : v.tpl ? tx("받는 분") : tx("크게 보일 이름")
+  const nameLabel = v.kind === 'church' ? tx("교회 이름") : v.kind === 'couple' ? tx("내 이름") : v.tpl ? tx("받는 분") : pre.id === 'thanks' ? tx("감사의 말") : tx("크게 보일 이름")
   const today = (() => { const n = new Date(); return `${n.getFullYear()}${String(n.getMonth() + 1).padStart(2, '0')}${String(n.getDate()).padStart(2, '0')}` })()
   return (
     <form className="form chf" onSubmit={submit} noValidate>
-      {!init && <p className="chf-lead">{tx("받는 분의 온음 화면 맨 위에 이 명판이 늘 붙어 있어요. 만든 카드는 QR이나 링크로 보낼 수 있어요.")}</p>}
+      {!init && <p className="chf-lead">{tx("받는 분의 온음 화면 맨 위에 이 카드가 늘 붙어 있어요. 만든 카드는 QR이나 링크로 보낼 수 있어요.")}</p>}
 
       <div className="chf-kinds" role="radiogroup" aria-label={tx("카드 종류")}>
-        {PRESETS.map((p) => (
+        {kinds.map((p) => (
           <button key={p.id} type="button" role="radio" aria-checked={pre.id === p.id} className={pre.id === p.id ? 'on' : undefined} onClick={() => pick(p)}>
             {p.kind === 'couple' && <Icon n="heart" s={16} w={2.4} />}{tx(p.label)}
           </button>
@@ -283,7 +293,7 @@ function ChurchForm({ init, onDone }: { init?: Church; onDone: (v: CardInput, pw
 
       <div className="chf-prev" aria-hidden="true">
         <span className="chf-prev-k">{tx("이렇게 보여요")}</span>
-        <Plate c={{ kind: v.kind, tpl: v.tpl, name: v.name.trim() || sample(pre.name), line: v.line, q: v.q.trim() || sample(pre.q), from: v.kind === 'gift' ? v.from?.trim() || undefined : undefined, d: v.kind === 'gift' && v.date ? init?.d || today : undefined, plate: v.plate }} size="bar" />
+        <Plate c={{ kind: v.kind, tpl: v.tpl, name: v.name.trim() || sample(pre.name), line: v.line, q: v.q.trim() || sample(pre.q), from: v.kind === 'gift' ? v.from?.trim() || undefined : undefined, d: v.kind === 'gift' && v.date ? init?.d || today : undefined, plate: v.plate }} />
       </div>
 
       <label className="flabel" htmlFor="ch-n">{nameLabel}</label>
@@ -297,7 +307,7 @@ function ChurchForm({ init, onDone }: { init?: Church; onDone: (v: CardInput, pw
         {err === 'q' && <p className="ferr" role="alert">{tx("짝 이름을 적어 주세요.")}</p>}
       </>}
 
-      {!v.tpl && <>
+      {!v.tpl && pre.id !== 'thanks' && <>
         <label className="flabel" htmlFor="ch-l">{tx("이어지는 말")}</label>
         <input id="ch-l" className="field" value={v.line} maxLength={LIMIT.line} autoComplete="off" enterKeyHint="next" onChange={f('line')} />
       </>}
@@ -311,11 +321,11 @@ function ChurchForm({ init, onDone }: { init?: Church; onDone: (v: CardInput, pw
         </div>
       </>}
 
-      <span className="flabel" id="ch-p">{tx("명판 재질")}</span>
-      <div className="platepick" role="radiogroup" aria-labelledby="ch-p">
-        {PLATES.map((p) => (
-          <button key={p.id} type="button" role="radio" aria-checked={v.plate === p.id} className={v.plate === p.id ? 'on' : undefined} onClick={() => setV({ ...v, plate: p.id as PlateKind })}>
-            <span className={`nplate nplate-${p.id} chip`} aria-hidden="true" /><span>{tx(p.name)}</span>
+      <span className="flabel" id="ch-p">{tx("카드 그림")}</span>
+      <div className="artpick" role="radiogroup" aria-labelledby="ch-p">
+        {ARTS.map((a) => (
+          <button key={a.id} type="button" role="radio" aria-checked={v.plate === a.id} className={v.plate === a.id ? 'on' : undefined} onClick={() => { artTouched.current = true; setV({ ...v, plate: a.id }) }}>
+            <span className="acard ac-pick" aria-hidden="true"><CardArt id={a.id} thumb /></span><span>{tx(a.name)}</span>
           </button>
         ))}
       </div>

@@ -2,15 +2,18 @@
 // 서버가 없으므로 카드에 디지털 서명을 붙인다. 서명 열쇠는 처음 만든 분의 비밀번호에서 그때그때 만들어 쓰고
 // 어디에도 저장하지 않는다. 같은 열쇠로 서명한 카드만 「고친 카드」로 받아들인다.
 import { isGlyph, type Glyph } from './glyph'
+import { isArt, type Art } from './cardart'
 import { useSyncExternalStore } from 'react'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { load, save } from './store'
 
 export type Kind = 'church' | 'gift' | 'couple'
-/** 명판 재질 */
-export type Plate = 'steel' | 'brass' | 'gun' | 'wood'
-export const PLATES: { id: Plate; name: string }[] = [{ id: 'steel', name: '은빛' }, { id: 'brass', name: '황동' }, { id: 'gun', name: '건메탈' }, { id: 'wood', name: '나무' }]
-export const isPlate = (x: unknown): x is Plate => PLATES.some((p) => p.id === x)
+/** 카드 그림. 예전 카드는 명판 재질(steel·brass·gun·wood)이 들어 있어, 그대로 받아들이고 그림으로 바꿔 보인다 */
+type OldPlate = 'steel' | 'brass' | 'gun' | 'wood'
+export type Plate = OldPlate | Art
+const OLD: Record<OldPlate, Art> = { steel: 'harp', brass: 'star', gun: 'lion', wood: 'mustard' }
+const isOld = (x: unknown): x is OldPlate => typeof x === 'string' && Object.prototype.hasOwnProperty.call(OLD, x)
+export const isPlate = (x: unknown): x is Plate => isOld(x) || isArt(x)
 /** 문구 틀: of = 「○○의 온음 플레이어」, only = 「오직 ○○을 위한 온음 플레이어」. 없으면 이름+이어지는 말을 그대로 */
 export type Tpl = 'of' | 'only'
 export const isTpl = (x: unknown): x is Tpl => x === 'of' || x === 'only'
@@ -50,12 +53,13 @@ export function josa(s: string): '을' | '를' {
   const ch = s.trim().slice(-1).charCodeAt(0)
   return ch >= 0xac00 && ch <= 0xd7a3 && (ch - 0xac00) % 28 !== 0 ? '을' : '를'
 }
-export const plateOf = (c: Pick<Church, 'plate'>): Plate => c.plate ?? 'steel'
+/** 이 카드에 보일 그림: 고른 그림 → 예전 재질에 맞춘 그림 → 종류에 맞춘 그림 */
+export const artOf = (c: Pick<Church, 'plate' | 'kind'>): Art => (isArt(c.plate) ? c.plate : isOld(c.plate) ? OLD[c.plate] : c.kind === 'couple' ? 'cana' : c.kind === 'gift' ? 'star' : 'light')
 /** 새긴 날을 보이는 글로: 2026. 11. 26. */
 export const dateText = (d?: string) => (d && /^\d{8}$/.test(d) ? `${d.slice(0, 4)}. ${+d.slice(4, 6)}. ${+d.slice(6, 8)}.` : '')
 /** 커플 카드의 짝 이름 */
 export const partnerOf = (c: Church) => (kindOf(c) === 'couple' ? c.q ?? '' : '')
-export const LIMIT = { name: 16, line: 20, q: 30, from: 14 }
+export const LIMIT = { name: 20, line: 20, q: 30, from: 14 }
 
 const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 const unb64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
@@ -94,11 +98,11 @@ const clean = (v: CardInput, d0?: string) => ({
   ...(v.kind === 'gift' && isTpl(v.tpl) ? { tpl: v.tpl } : {}),
   ...(v.kind === 'gift' && v.from?.trim() ? { from: v.from.trim().replace(/\s+/g, ' ').slice(0, LIMIT.from) } : {}),
   ...(v.kind === 'gift' && v.date ? { d: d0 || today() } : {}),
-  plate: isPlate(v.plate) ? v.plate : 'steel' as Plate,
+  plate: isPlate(v.plate) ? v.plate : 'star' as Plate,
   kind: v.kind,
-  name: v.name.trim().replace(/\s+/g, ' ').slice(0, LIMIT.name),
+  name: v.name.trim().replace(/\s+/g, ' ').slice(0, v.kind === 'couple' ? 16 : LIMIT.name),
   line: v.line.replace(/\s+/g, ' ').trimEnd().slice(0, LIMIT.line),
-  q: v.kind === 'gift' ? '' : v.q.trim().replace(/\s+/g, ' ').slice(0, v.kind === 'couple' ? LIMIT.name : LIMIT.q),
+  q: v.kind === 'gift' ? '' : v.q.trim().replace(/\s+/g, ' ').slice(0, v.kind === 'couple' ? 16 : LIMIT.q),
   ...(isGlyph(v.g) ? { g: v.g } : {}),
 })
 
