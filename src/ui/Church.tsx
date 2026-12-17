@@ -60,7 +60,7 @@ export function CardMark({ c, size = 'big' }: { c: Face; size?: 'bar' | 'big' | 
 
 const KIND_LAB: Record<Kind, string> = { church: "우리 교회", gift: "선물·감사", couple: "우리 둘" }
 
-type View = { m: 'home' } | { m: 'card'; k: string } | { m: 'make' } | { m: 'unlock'; k: string } | { m: 'edit'; k: string; sk: Uint8Array }
+type View = { m: 'home' } | { m: 'card'; k: string } | { m: 'make'; seed?: Church } | { m: 'unlock'; k: string } | { m: 'edit'; k: string; sk: Uint8Array }
 
 /** 카드 관리: 지금 쓰는 카드 · 보낸 카드(내가 만든) · 받은 카드. start='current'면 지금 쓰는 카드부터 */
 export function ChurchPage({ onClose, start }: { onClose: () => void; start?: 'current' }) {
@@ -81,8 +81,8 @@ export function ChurchPage({ onClose, start }: { onClose: () => void; start?: 'c
     <Page label={title} onClose={v.m === 'home' || (start === 'current' && v.m === 'card') ? onClose : home}>
       <div ref={top} />
       {v.m === 'home' && <CardHome onOpen={(k) => setV({ m: 'card', k })} onMake={() => setV({ m: 'make' })} />}
-      {v.m === 'card' && e && <ChurchView e={e} on={st.on === v.k} onEdit={() => setV({ m: 'unlock', k: v.k })} onList={home} />}
-      {v.m === 'make' && <ChurchForm onDone={async (x, pw) => { const c = await create(x, pw!); addCard(c, true, true); setV({ m: 'card', k: cardKey(c) }) }} />}
+      {v.m === 'card' && e && <ChurchView e={e} on={st.on === v.k} onEdit={() => setV({ m: 'unlock', k: v.k })} onList={home} onCopy={() => setV({ m: 'make', seed: e.c })} />}
+      {v.m === 'make' && <ChurchForm seed={v.seed} onDone={async (x, pw) => { const c = await create(x, pw!); addCard(c, true, true); setV({ m: 'card', k: cardKey(c) }) }} />}
       {v.m === 'unlock' && e && <Unlock c={e.c} onOk={(sk) => { markMine(v.k); setV({ m: 'edit', k: v.k, sk }) }} />}
       {v.m === 'edit' && e && <ChurchForm init={e.c} onDone={async (x) => { const c = edit(e.c, x, v.sk); addCard(c, true, st.on === v.k); setV({ m: 'card', k: cardKey(c) }) }} />}
     </Page>
@@ -172,7 +172,7 @@ export function ChurchCard({ c, foot }: { c: Church; foot?: React.ReactNode }) {
   )
 }
 
-function ChurchView({ e, on, onEdit, onList }: { e: Entry; on: boolean; onEdit: () => void; onList: () => void }) {
+function ChurchView({ e, on, onEdit, onList, onCopy }: { e: Entry; on: boolean; onEdit: () => void; onList: () => void; onCopy: () => void }) {
   const c = e.c
   const [qr, setQr] = useState('')
   const [sent, setSent] = useState('')
@@ -221,6 +221,8 @@ function ChurchView({ e, on, onEdit, onList }: { e: Entry; on: boolean; onEdit: 
             : <button className="textbtn plain" onClick={() => setSure(true)}>{tx("목록에서 빼기")}</button>}
         </div>
         {sure && !e.mine && <p className="chv-note">{tx("빼면 다시 넣을 때 링크를 또 받아야 해요.")}</p>}
+        <button className="ghost" onClick={onCopy}>{tx("이 내용으로 새 카드 만들기")}</button>
+        <p className="chv-note">{tx("비밀번호를 잊었을 때 써요. 같은 내용의 새 카드를 새 비밀번호로 만들어요. 예전 카드는 그대로 남고, 새 카드는 확인 번호가 달라요.")}</p>
       </div>
     </div>
   )
@@ -244,13 +246,15 @@ const presetOf = (c?: Church): Preset => {
 }
 const sample = (s?: string) => (s ? tx(s).replace(/^예\)\s*|^e\.g\.\s*|^例\)\s*/, '') : '')
 
-function ChurchForm({ init, onDone }: { init?: Church; onDone: (v: CardInput, pw?: string) => Promise<void> }) {
-  const [pre, setPre] = useState<Preset>(presetOf(init))
-  const [v, setV] = useState<CardInput>({ kind: init ? kindOf(init) : PRESETS[0].kind, tpl: init ? init.tpl : undefined, name: init?.name ?? '', line: init ? lineOf(init) : '', q: init?.q ?? '', g: init?.g ?? presetOf(init).g,
-    from: init?.from ?? '', date: init ? !!init.d : false, plate: init ? artOf(init) : PRESETS[0].art })
-  const gTouched = useRef(!!init?.g)
-  const artTouched = useRef(!!init)
-  const kinds = init && kindOf(init) === 'church' ? ALL_PRESETS : PRESETS
+/** init = 고치기(비밀번호를 이미 확인함), seed = 이 내용을 채워 새로 만들기(새 비밀번호) */
+function ChurchForm({ init, seed, onDone }: { init?: Church; seed?: Church; onDone: (v: CardInput, pw?: string) => Promise<void> }) {
+  const src = init ?? seed
+  const [pre, setPre] = useState<Preset>(presetOf(src))
+  const [v, setV] = useState<CardInput>({ kind: src ? kindOf(src) : PRESETS[0].kind, tpl: src ? src.tpl : undefined, name: src?.name ?? '', line: src ? lineOf(src) : '', q: src?.q ?? '', g: src?.g ?? presetOf(src).g,
+    from: src?.from ?? '', date: src ? !!src.d : false, plate: src ? artOf(src) : PRESETS[0].art })
+  const gTouched = useRef(!!src?.g)
+  const artTouched = useRef(!!src)
+  const kinds = src && kindOf(src) === 'church' ? ALL_PRESETS : PRESETS
   const [pw, setPw] = useState(''), [pw2, setPw2] = useState('')
   const [err, setErr] = useState<'' | 'name' | 'q' | 'lure' | 'pw' | 'pw2'>('')
   const [busy, setBusy] = useState(false)
