@@ -31,6 +31,7 @@ import { ChurchCard, ChurchPage, NaverBtn } from './Church'
 import { VERSE_SPEEDS, type VerseSpeed } from './VerseStrip'
 import { GLYPHS, GlyphChip, MY_WORDS_MAX, MY_WORD_LEN, NOTE_AMOUNTS, NOTE_COLORS, NOTE_MOVES, NOTE_TEXTS, WORD_GROUPS, setGlyph, setNoteAmount, setNoteColor, setNoteMove, setWords, useGlyph, useNoteAmount, useNoteColor, useNoteMove, useWords } from '../lib/glyph'
 import { jred } from './JRed'
+import { GuidePage, hasGuide } from './HelpClips'
 
 const REPO = 'https://github.com/sysoppark-oss/onum'
 const MAIL = 'sysoppark@gmail.com'
@@ -140,6 +141,8 @@ export function SettingsScreen({ easy, setEasy, onFolders, battery, onBattery, v
   const [chk, setChk] = useState('')
   const [ready, setReady] = useState(() => hasPending()) // 받아 둔 새 판을 바로 바꿔 끼울 수 있음
   const [about, setAbout] = useState(false)
+  const [guide, setGuide] = useState(false)
+  const closeGuide = useCallback(() => setGuide(false), [])
   const [privacy, setPrivacy] = useState(false)
   const closePrivacy = useCallback(() => setPrivacy(false), [])
   const closeAbout = useCallback(() => setAbout(false), [])
@@ -356,6 +359,7 @@ export function SettingsScreen({ easy, setEasy, onFolders, battery, onBattery, v
 
       <h2 className="sub">{tx("온음에 대하여")}</h2>
       <ul className="pl about">
+        {hasGuide() && <li><button className="lrow" onClick={() => setGuide(true)}><span className="x"><span className="x1">사용법</span><span className="x2">영상으로 하나씩 보기 · 온음 소개</span></span><Icon n="chev" s={20} /></button></li>}
         <li><button className="lrow" onClick={() => setAbout(true)}><span className="x"><span className="x1">{tx("온음이 무료인 이유")}</span></span><Icon n="chev" s={20} /></button></li>
         <li><button className="lrow" onClick={() => setPrivacy(true)}><span className="x"><span className="x1">{tx("개인정보 처리방침")}</span></span><Icon n="chev" s={20} /></button></li>
         <li>
@@ -383,6 +387,7 @@ export function SettingsScreen({ easy, setEasy, onFolders, battery, onBattery, v
 
       {eqOpen && <EqPage onClose={closeEq} />}
       {about && <AboutPage onClose={closeAbout} />}
+      {guide && <GuidePage onClose={closeGuide} />}
       {privacy && <PrivacyPage onClose={closePrivacy} />}
     </div>
   )

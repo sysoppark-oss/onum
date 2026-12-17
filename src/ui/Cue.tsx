@@ -2,6 +2,7 @@
 // 곡이 저절로 넘어가지 않고, 다음 곡이 대기하다가 「다음」을 누를 때만 나온다.
 // 곡마다: 끝나면 멈춤/다음 곡 이어서, 들어올 때 서서히(초), 끝에서 서서히(초). 「모두 멈춤」은 2초에 줄이고 멈춘다.
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { CUE_CLIPS, HelpClips } from './HelpClips'
 import type { Track } from '../lib/library'
 import { fmt } from '../lib/library'
 import type { CueSet, Player } from '../lib/usePlayer'
@@ -199,6 +200,7 @@ function CueHelp({ onClose }: { onClose: () => void }) {
   return (
     <Sheet label={tx("큐 모드 사용법")} onClose={onClose} tall>
       <h2 className="q">{tx("큐 모드 사용법")}</h2>
+      <HelpClips clips={CUE_CLIPS} />
       <ol className="cue-help">
         {HELP.map(([h, d]) => <li key={h}><b>{tx(h)}</b><span>{tx(d)}</span></li>)}
       </ol>

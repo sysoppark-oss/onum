@@ -392,6 +392,8 @@ button.rowbtn:active { background: var(--sf); }
 .sortrow + .found { margin-top: 6px; }
 .pullnote { margin: -6px 0 8px; text-align: center; font-size: 13px; font-weight: 600; color: var(--ink2); }
 .hclips { margin: 4px 0 18px; }
+.guide { padding: 4px 0 24px; }
+.guide-n { margin: 0 0 16px; font-size: 14px; line-height: 1.6; color: var(--ink2); }
 .hclips-h { margin-bottom: 6px; font-size: 14px; font-weight: 700; color: var(--ink2); }
 .hclips ul { display: flex; flex-direction: column; gap: 6px; }
 .hclip-b { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 16px 8px 10px; border-radius: 16px; background: var(--sf); text-align: left; }

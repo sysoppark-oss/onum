@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { lang } from '../lib/i18n'
 import { Icon } from './common'
+import { Page } from './Sheets'
 
 export interface Clip { id: string; title: string; sec: number; steps: string[] }
 export const CARD_CLIPS: Clip[] = [
@@ -18,17 +19,34 @@ export const KARA_CLIPS: Clip[] = [
   { id: 'kara3', title: "키와 빠르기", sec: 16, steps: ["키는 반음씩 올리고 내립니다. 가운데를 누르면 원래 키로 돌아갑니다.", "빠르기는 느리게, 보통, 빠르게 가운데 고릅니다. 빠르기를 바꿔도 키는 그대로입니다.", "고른 키와 빠르기는 곡마다 기억합니다."] },
   { id: 'kara4', title: "부르고 저장하기", sec: 29, steps: ["먼저 마이크 켜서 크기 맞추기를 눌러, 내 목소리 크기를 맞춥니다.", "녹음하며 부르기를 누르면, 반주가 나오고 내 노래가 녹음됩니다. 이어폰을 끼면 더 깨끗합니다.", "다 부르면, 그만 부르기를 누릅니다.", "점수가 나옵니다. 들어보기로 내 노래를 들어 보고, 박자와 목소리 크기를 맞춥니다.", "반주와 섞어 저장을 누르면, 내 목록의 내가 부른 노래에 모입니다."] },
 ]
+export const INTRO_CLIPS: Clip[] = [
+  { id: 'intro', title: "온음 소개 — 특징과 장점", sec: 56, steps: ["온음은 광고도, 구독도, 가입도 없는 무료 음악 플레이어입니다.", "내 휴대폰에 있는 음악을, 인터넷 없이 그대로 듣습니다. 초성만 적어도 곡을 찾습니다.", "한 곡을 한 시간 동안, 또는 한 부분만. 반복을 원하는 대로 정합니다.", "노래연습에서는 가수 목소리를 줄이고, 키를 맞춰 부르고, 녹음합니다. AI가 휴대폰 안에서 반주를 만들어 줍니다.", "선물, 커플, 감사 카드를 만들어, QR이나 링크로 마음을 전합니다.", "큐 모드는 예배와 행사 진행을 돕습니다. 누를 때만 다음 곡이 나옵니다.", "쉼에서는 오늘의 말씀과 찬송가 반주를 만납니다.", "쉬운 화면을 켜면 글자와 버튼이 커져서, 어르신도 편하게 씁니다.", "온음. 누구나 무료로 씁니다. 자세한 사용법은 아래 영상에서 하나씩 보세요."] },
+]
+export const BASIC_CLIPS: Clip[] = [
+  { id: 'basic1', title: "곡 찾아 듣기", sec: 28, steps: ["음악 탭에는 내 휴대폰의 음악이 모두 모여 있습니다.", "찾기 칸에 제목이나 부른 사람을 적습니다. 초성만 적어도 찾아 줍니다.", "가나다, 최근 받은 순, 자주 들은 순으로 순서를 바꿉니다.", "새로 받은 곡은 새 곡 표시와 함께 맨 위에 나옵니다. 맨 위에서 화면을 아래로 당기면, 새 곡을 다시 찾습니다.", "곡을 누르면 바로 재생되고, 보이는 순서대로 이어집니다."] },
+  { id: 'basic2', title: "반복과 섞기", sec: 23, steps: ["재생 화면에서 반복을 누릅니다.", "한 번 듣고 멈춤, 이 곡 계속, 몇 번 듣기, 목록 계속 가운데 고릅니다.", "시간을 정해서, 한 시간 동안 한 곡만 들을 수도 있습니다.", "한 부분만 되풀이하는 구간 반복도 있습니다.", "섞기를 누르면, 모든 곡을 골고루 섞어 들려줍니다."] },
+  { id: 'basic3', title: "잠들기 예약", sec: 17, steps: ["재생 화면에서 잠들기를 누릅니다.", "십오 분, 삼십 분, 한 시간처럼 시간을 고릅니다.", "시간 대신, 이 곡이 끝나면 멈추게 할 수도 있습니다.", "잠들기 예약을 누르면, 끝날 때 소리가 서서히 줄어들며 멈춥니다."] },
+  { id: 'basic4', title: "내 목록 만들기", sec: 21, steps: ["내 목록 탭에서 새 목록을 누릅니다.", "이름을 적고 만들기를 누릅니다.", "곡 추가를 눌러 곡을 담습니다.", "담을 곡마다 담기를 누르고, 다 담았어요를 누릅니다.", "처음부터 듣기를 누르면, 담은 순서대로 나옵니다. 화살표로 순서를 바꿉니다."] },
+  { id: 'easy1', title: "쉬운 화면", sec: 14, steps: ["설정에서 쉬운 화면을 켭니다.", "글자와 버튼이 커지고, 꼭 필요한 것만 남습니다. 어르신도 편하게 씁니다.", "보통 화면으로를 누르면 원래 화면으로 돌아옵니다."] },
+]
+export const CUE_CLIPS: Clip[] = [
+  { id: 'cue1', title: "큐 모드로 진행하기", sec: 38, steps: ["목록을 열고 큐 모드를 누릅니다. 행사와 예배를 진행할 때 씁니다.", "큐 모드에서는, 다음을 누를 때만 곡이 나옵니다.", "곡이 끝나면 멈추고 기다립니다. 다음에 나올 곡이 아래에 보입니다.", "급할 때는 모두 멈춤을 누릅니다.", "곡 옆의 점 세 개를 누르면, 곡마다 진행 방식을 바꿉니다.", "끝나면 멈출지, 다음 곡을 이어서 낼지 고릅니다. 소리를 서서히 키우고 줄일 수도 있습니다.", "잠그기를 누르면 다음과 모두 멈춤만 눌립니다. 실수로 다른 곳을 눌러도 안전합니다."] },
+]
+export const REST_CLIPS: Clip[] = [
+  { id: 'rest1', title: "말씀 보기", sec: 18, steps: ["쉼 탭에는 오늘의 한 구절이 있습니다.", "말씀 천천히 보기를 누르면, 말씀을 크게 한 구절씩 봅니다.", "앞 말씀, 다음 말씀으로 넘기며 천천히 읽습니다.", "지금 내 마음에 맞는 말씀을 고르거나, 음악과 함께 묵상할 수도 있습니다."] },
+  { id: 'rest2', title: "찬송가 반주", sec: 17, steps: ["쉼 탭에서 찬송가 반주를 누릅니다. 피아노 반주 서른여섯 곡이 들어 있습니다.", "찬양, 교회, 성탄처럼 갈래를 골라 곡을 찾습니다.", "조와 빠르기, 절 수를 정하고 연주합니다. 가사 없이 곡조만 나옵니다."] },
+]
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 /** 영상을 틀면 듣던 음악은 멈춘다(설명 목소리와 겹치지 않게) */
 const quiet = () => window.dispatchEvent(new Event('onum:quiet'))
 
-export function HelpClips({ clips }: { clips: Clip[] }) {
+export function HelpClips({ clips, title = '영상으로 보기' }: { clips: Clip[]; title?: string }) {
   const [on, setOn] = useState<string | null>(null)
   if (lang !== 'ko') return null
   return (
-    <section className="hclips" aria-label="영상으로 보기">
-      <h3 className="hclips-h">영상으로 보기</h3>
+    <section className="hclips" aria-label={title}>
+      <h3 className="hclips-h">{title}</h3>
       <ul>
         {clips.map((c) => (
           <li key={c.id}>
@@ -47,5 +65,24 @@ export function HelpClips({ clips }: { clips: Clip[] }) {
         ))}
       </ul>
     </section>
+  )
+}
+
+/** 한국어 화면에서만 사용법 영상이 있다 */
+export const hasGuide = () => lang === 'ko'
+/** 사용법: 모든 영상을 갈래별로 모은 화면(설정 → 사용법) */
+export function GuidePage({ onClose }: { onClose: () => void }) {
+  return (
+    <Page label="사용법" onClose={onClose}>
+      <div className="guide">
+        <p className="guide-n">설명 목소리와 함께 실제 화면을 보여 줘요. 영상은 앱에 담겨 있어 인터넷 없이 나와요.</p>
+        <HelpClips clips={INTRO_CLIPS} title="처음이라면" />
+        <HelpClips clips={BASIC_CLIPS} title="기본 듣기" />
+        <HelpClips clips={KARA_CLIPS} title="노래연습" />
+        <HelpClips clips={CARD_CLIPS} title="선물 · 커플 · 감사 카드" />
+        <HelpClips clips={CUE_CLIPS} title="큐 모드 (예배·행사 진행)" />
+        <HelpClips clips={REST_CLIPS} title="쉼" />
+      </div>
+    </Page>
   )
 }

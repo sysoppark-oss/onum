@@ -10,3 +10,7 @@
 5. mp4를 `public/help/`에 넣고, `src/ui/HelpClips.tsx`의 길이(sec)와 설명 글을 `out/meta.json`에 맞춘다.
 
 화면 글자나 순서를 바꿨으면 그 절차의 영상도 다시 찍는다. 목소리가 읽기 어려운 말(AI, QR)은 대본에 소리 나는 대로(에이아이, 큐알) 적는다.
+
+## 2026-12-17 추가
+- `film.py intro basic rest` : 소개(intro), 기본 듣기(basic1~4), 큐 모드(cue1), 쉼(rest1·2), 쉬운 화면(easy1).
+- 모든 영상은 설정 → 「사용법」(`GuidePage`)에 갈래별로 모인다. 큐 모드 영상은 큐 모드 「사용법」 창에도 나온다.

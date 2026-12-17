@@ -160,6 +160,165 @@ async def kara5(b):
     await shot(pg,'kara5','한 번 만든 반주는 저장되어, 다음부터는 바로 나옵니다. 노래는 휴대폰 밖으로 나가지 않습니다.')
     await ctx.close()
 
+
+import re
+async def opt(l):
+    try: return l if await l.count() else None
+    except Exception: return None
+async def ready(b, play=True):
+    ctx,pg=await fresh(b)
+    if play:
+        await tab(pg,'음악').click(); await pg.wait_for_timeout(300)
+        await pg.locator('.list .lmain').nth(1).click(); await pg.wait_for_timeout(600)
+    return ctx,pg
+
+async def basic(b):
+    ctx,pg=await ready(b, False)
+    await tab(pg,'음악').click(); await pg.wait_for_timeout(400)
+    await shot(pg,'basic1','음악 탭에는 내 휴대폰의 음악이 모두 모여 있습니다.', tab(pg,'음악'))
+    inp=pg.locator('.page.lib input').first
+    await inp.fill('ㅍㅇ'); await pg.wait_for_timeout(500)
+    await shot(pg,'basic1','찾기 칸에 제목이나 부른 사람을 적습니다. 초성만 적어도 찾아 줍니다.', inp)
+    await inp.fill(''); await pg.wait_for_timeout(400)
+    await shot(pg,'basic1','가나다, 최근 받은 순, 자주 들은 순으로 순서를 바꿉니다.', '.sorts')
+    row=pg.locator('.list .lmain').nth(1)
+    await shot(pg,'basic1','새로 받은 곡은 새 곡 표시와 함께 맨 위에 나옵니다. 맨 위에서 화면을 아래로 당기면, 새 곡을 다시 찾습니다.', pg.locator('.list li').first)
+    await shot(pg,'basic1','곡을 누르면 바로 재생되고, 보이는 순서대로 이어집니다.', row)
+    await row.click(); await pg.wait_for_timeout(600)
+    await tab(pg,'지금').click(); await pg.wait_for_timeout(500)
+    rp=pg.get_by_role('button', name=re.compile('^반복'))
+    await shot(pg,'basic2','재생 화면에서 반복을 누릅니다.', rp)
+    await rp.click(); await pg.wait_for_timeout(500)
+    D=pg.get_by_role('dialog').last
+    await shot(pg,'basic2','한 번 듣고 멈춤, 이 곡 계속, 몇 번 듣기, 목록 계속 가운데 고릅니다.')
+    await shot(pg,'basic2','시간을 정해서, 한 시간 동안 한 곡만 들을 수도 있습니다.', await opt(D.locator('button, [role=radio]', has_text='시간 정해서')))
+    await shot(pg,'basic2','한 부분만 되풀이하는 구간 반복도 있습니다.', await opt(D.locator('button, [role=radio]', has_text='한 부분만')))
+    await pg.keyboard.press('Escape'); await pg.wait_for_timeout(400)
+    await shot(pg,'basic2','섞기를 누르면, 모든 곡을 골고루 섞어 들려줍니다.', pg.get_by_role('button', name='섞기'))
+    sl=pg.get_by_role('button', name='잠들기')
+    await shot(pg,'basic3','재생 화면에서 잠들기를 누릅니다.', sl)
+    await sl.click(); await pg.wait_for_timeout(500)
+    D=pg.get_by_role('dialog').last
+    await shot(pg,'basic3','십오 분, 삼십 분, 한 시간처럼 시간을 고릅니다.', await opt(D.get_by_role('button', name='30분').locator('xpath=..')) or await opt(D.get_by_role('radio', name='30분').locator('xpath=..')))
+    await shot(pg,'basic3','시간 대신, 이 곡이 끝나면 멈추게 할 수도 있습니다.', await opt(D.locator('button, [role=switch], label, .lrow', has_text='이 곡이 끝나면').first))
+    await shot(pg,'basic3','잠들기 예약을 누르면, 끝날 때 소리가 서서히 줄어들며 멈춥니다.', D.get_by_role('button', name='잠들기 예약'))
+    await pg.keyboard.press('Escape'); await pg.wait_for_timeout(400)
+    # 내 목록
+    await tab(pg,'내 목록').click(); await pg.wait_for_timeout(400)
+    await shot(pg,'basic4','내 목록 탭에서 새 목록을 누릅니다.', pg.get_by_role('button', name='새 목록'))
+    await pg.get_by_role('button', name='새 목록').click(); await pg.wait_for_timeout(400)
+    await pg.locator('[role=dialog] input').first.fill('주일 예배 찬양')
+    await shot(pg,'basic4','이름을 적고 만들기를 누릅니다.', pg.get_by_role('button', name='만들기'))
+    await pg.get_by_role('button', name='만들기').click(); await pg.wait_for_timeout(700)
+    add=pg.get_by_role('button', name='곡 추가')
+    await shot(pg,'basic4','곡 추가를 눌러 곡을 담습니다.', add)
+    await add.click(); await pg.wait_for_timeout(600)
+    D=pg.get_by_role('dialog').last
+    put=D.get_by_role('button', name=re.compile('담기$'))
+    for k in (1,2,3,4):
+        await put.nth(1).click(); await pg.wait_for_timeout(250)
+    await shot(pg,'basic4','담을 곡마다 담기를 누르고, 다 담았어요를 누릅니다.', D.get_by_role('button', name='다 담았어요'))
+    await D.get_by_role('button', name='다 담았어요').click(); await pg.wait_for_timeout(600)
+    await shot(pg,'basic4','처음부터 듣기를 누르면, 담은 순서대로 나옵니다. 화살표로 순서를 바꿉니다.', pg.get_by_role('button', name='처음부터 듣기'))
+    await pg.screenshot(path=SHOTS+'_dbg_list.jpg', type='jpeg', full_page=True)
+    print('LIST', await pg.evaluate("[...document.querySelectorAll('[role=dialog] button')].filter(b=>b.offsetParent).map(b=>(b.getAttribute('aria-label')||b.textContent.trim()).slice(0,20))"))
+    cue=pg.locator('[role=dialog] button', has_text='큐 모드').first
+    await shot(pg,'cue1','목록을 열고 큐 모드를 누릅니다. 행사와 예배를 진행할 때 씁니다.', await opt(cue))
+    await cue.click(); await pg.wait_for_timeout(900)
+    ok=pg.get_by_role('button', name='알겠어요')
+    for _ in range(3):
+        if await ok.count(): await ok.last.click(); await pg.wait_for_timeout(400)
+    D=pg.get_by_role('dialog').last
+    print('CUE', await pg.evaluate("[...document.querySelectorAll('[role=dialog] button')].filter(b=>b.offsetParent).map(b=>(b.getAttribute('aria-label')||b.textContent.trim()).slice(0,20))"))
+    nx=D.get_by_role('button', name=re.compile('^다음')).first
+    await shot(pg,'cue1','큐 모드에서는, 다음을 누를 때만 곡이 나옵니다.', nx)
+    await nx.click(); await pg.wait_for_timeout(1500)
+    await shot(pg,'cue1','곡이 끝나면 멈추고 기다립니다. 다음에 나올 곡이 아래에 보입니다.', '.cue-next' if await pg.locator('.cue-next').count() else None)
+    await shot(pg,'cue1','급할 때는 모두 멈춤을 누릅니다.', D.get_by_role('button', name=re.compile('^모두 멈춤')).first)
+    how=D.get_by_role('button', name=re.compile('진행 방식$')).nth(1)
+    await shot(pg,'cue1','곡 옆의 점 세 개를 누르면, 곡마다 진행 방식을 바꿉니다.', how)
+    await how.click(); await pg.wait_for_timeout(600)
+    await shot(pg,'cue1','끝나면 멈출지, 다음 곡을 이어서 낼지 고릅니다. 소리를 서서히 키우고 줄일 수도 있습니다.')
+    await pg.get_by_role('button', name='다 됐어요').click(); await pg.wait_for_timeout(400)
+    await shot(pg,'cue1','잠그기를 누르면 다음과 모두 멈춤만 눌립니다. 실수로 다른 곳을 눌러도 안전합니다.', D.get_by_role('button', name=re.compile('잠그기')).first)
+    await ctx.close()
+
+async def rest(b):
+    ctx,pg=await ready(b)
+    await tab(pg,'쉼').click(); await pg.wait_for_timeout(500)
+    await shot(pg,'rest1','쉼 탭에는 오늘의 한 구절이 있습니다.')
+    sv=pg.get_by_role('button', name='말씀 천천히 보기')
+    await shot(pg,'rest1','말씀 천천히 보기를 누르면, 말씀을 크게 한 구절씩 봅니다.', sv)
+    await sv.click(); await pg.wait_for_timeout(1200)
+    await shot(pg,'rest1','앞 말씀, 다음 말씀으로 넘기며 천천히 읽습니다.')
+    await pg.keyboard.press('Escape'); await pg.wait_for_timeout(500)
+    await shot(pg,'rest1','지금 내 마음에 맞는 말씀을 고르거나, 음악과 함께 묵상할 수도 있습니다.', pg.get_by_role('button', name='지금 내 마음에 맞는 말씀'))
+    hy=pg.locator('button', has_text='찬송가 반주').first
+    await shot(pg,'rest2','쉼 탭에서 찬송가 반주를 누릅니다. 피아노 반주 서른여섯 곡이 들어 있습니다.', hy)
+    await hy.click(); await pg.wait_for_timeout(900)
+    D=pg.get_by_role('dialog').last
+    await shot(pg,'rest2','찬양, 교회, 성탄처럼 갈래를 골라 곡을 찾습니다.')
+    await D.locator('button', has_text='만복의 근원').first.click(); await pg.wait_for_timeout(900)
+    await shot(pg,'rest2','조와 빠르기, 절 수를 정하고 연주합니다. 가사 없이 곡조만 나옵니다.')
+    print('HYMN', await pg.evaluate("[...document.querySelectorAll('[role=dialog] button,[role=dialog] [role=radio]')].filter(b=>b.offsetParent).map(b=>(b.getAttribute('aria-label')||b.textContent.trim()).slice(0,20)).slice(-16)"))
+    await pg.keyboard.press('Escape'); await pg.wait_for_timeout(300)
+    await pg.keyboard.press('Escape'); await pg.wait_for_timeout(400)
+    await tab(pg,'설정').click(); await pg.wait_for_timeout(500)
+    sw=pg.locator('[aria-labelledby=easy-l]')
+    await shot(pg,'easy1','설정에서 쉬운 화면을 켭니다.', sw.locator('xpath=..'))
+    await sw.click(); await pg.wait_for_timeout(900)
+    await shot(pg,'easy1','글자와 버튼이 커지고, 꼭 필요한 것만 남습니다. 어르신도 편하게 씁니다.')
+    await shot(pg,'easy1','보통 화면으로를 누르면 원래 화면으로 돌아옵니다.', pg.get_by_role('button', name='보통 화면으로'))
+    await ctx.close()
+
+async def intro(b):
+    ctx,pg=await ready(b)
+    await tab(pg,'지금').click(); await pg.wait_for_timeout(2500)
+    await shot(pg,'intro','온음은 광고도, 구독도, 가입도 없는 무료 음악 플레이어입니다.')
+    await tab(pg,'음악').click(); await pg.wait_for_timeout(400)
+    await shot(pg,'intro','내 휴대폰에 있는 음악을, 인터넷 없이 그대로 듣습니다. 초성만 적어도 곡을 찾습니다.')
+    await tab(pg,'지금').click(); await pg.wait_for_timeout(400)
+    await pg.get_by_role('button', name=re.compile('^반복')).click(); await pg.wait_for_timeout(500)
+    await shot(pg,'intro','한 곡을 한 시간 동안, 또는 한 부분만. 반복을 원하는 대로 정합니다.')
+    await pg.keyboard.press('Escape'); await pg.wait_for_timeout(400)
+    await pg.locator('.kara-open').click(); await pg.wait_for_timeout(1200)
+    await shot(pg,'intro','노래연습에서는 가수 목소리를 줄이고, 키를 맞춰 부르고, 녹음합니다. 에이아이가 휴대폰 안에서 반주를 만들어 줍니다.')
+    await pg.keyboard.press('Escape'); await pg.wait_for_timeout(500)
+    cl=pg.get_by_role('button', name='닫기')
+    if await cl.count(): await cl.last.click(); await pg.wait_for_timeout(400)
+    await tab(pg,'쉼').click(); await pg.locator('button', has_text='카드').first.click(); await pg.wait_for_timeout(300)
+    await pg.get_by_role('button', name='새 카드 만들기').click(); await pg.wait_for_timeout(300)
+    await pg.get_by_role('radio', name='감사').click(); await pg.locator('#ch-n').fill('어머니, 고맙습니다'); await pg.locator('#ch-f').fill('아들 정근 드림')
+    pw=pg.locator('input[type=password]'); await pw.nth(0).fill('1234'); await pw.nth(1).fill('1234')
+    await pg.get_by_role('button', name='카드 만들기').click(); await pg.wait_for_timeout(1500)
+    await shot(pg,'intro','선물, 커플, 감사 카드를 만들어, 큐알이나 링크로 마음을 전합니다.')
+    for _ in range(3):
+        await pg.keyboard.press('Escape'); await pg.wait_for_timeout(300)
+    await tab(pg,'내 목록').click(); await pg.wait_for_timeout(300)
+    await pg.get_by_role('button', name='새 목록').click(); await pg.wait_for_timeout(300)
+    await pg.locator('[role=dialog] input').first.fill('주일 예배 찬양'); await pg.get_by_role('button', name='만들기').click(); await pg.wait_for_timeout(600)
+    await pg.get_by_role('button', name='곡 추가').click(); await pg.wait_for_timeout(500)
+    D=pg.get_by_role('dialog').last; put=D.get_by_role('button', name=re.compile('담기$'))
+    for k in range(4): await put.nth(1).click(); await pg.wait_for_timeout(200)
+    await D.get_by_role('button', name='다 담았어요').click(); await pg.wait_for_timeout(500)
+    await pg.locator('[role=dialog] button', has_text='큐 모드').first.click(); await pg.wait_for_timeout(900)
+    ok=pg.get_by_role('button', name='알겠어요')
+    for _ in range(3):
+        if await ok.count(): await ok.last.click(); await pg.wait_for_timeout(400)
+    await shot(pg,'intro','큐 모드는 예배와 행사 진행을 돕습니다. 누를 때만 다음 곡이 나옵니다.')
+    for _ in range(3):
+        await pg.keyboard.press('Escape'); await pg.wait_for_timeout(300)
+    await tab(pg,'쉼').click(); await pg.wait_for_timeout(500)
+    await pg.evaluate("document.querySelector('.page.on, main')?.scrollTo?.(0,0); window.scrollTo(0,0)")
+    await shot(pg,'intro','쉼에서는 오늘의 말씀과 찬송가 반주를 만납니다.')
+    await tab(pg,'설정').click(); await pg.wait_for_timeout(400)
+    await pg.locator('[aria-labelledby=easy-l]').click(); await pg.wait_for_timeout(900)
+    await shot(pg,'intro','쉬운 화면을 켜면 글자와 버튼이 커져서, 어르신도 편하게 씁니다.')
+    await pg.get_by_role('button', name='보통 화면으로').click(); await pg.wait_for_timeout(600)
+    await tab(pg,'지금').click(); await pg.wait_for_timeout(1500)
+    await shot(pg,'intro','온음. 누구나 무료로 씁니다. 자세한 사용법은 아래 영상에서 하나씩 보세요.')
+    await ctx.close()
+
 async def main():
     async with async_playwright() as p:
         b=await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--autoplay-policy=no-user-gesture-required','--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream'])
