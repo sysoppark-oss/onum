@@ -13,7 +13,7 @@ import type { ScanResult, Track } from './lib/library'
 import { classify, loadOverrides, saveOverrides, type KindOverrides } from './lib/kind'
 import { usePlayer, type Player } from './lib/usePlayer'
 import { usePlaylists } from './lib/playlists'
-import { getFontScale, isNative, onLibraryChanged, refreshLibrary, scanDevice } from './lib/native'
+import { getFontScale, isNative, onLibraryChanged, openAudio, refreshLibrary, scanDevice } from './lib/native'
 import { cardKey, receiveUrl, useCards } from './lib/church'
 import { IncomingSheet } from './ui/Church'
 import { load, save } from './lib/store'
@@ -125,11 +125,17 @@ export default function App() {
   }, [battery])
   const edits = useEdits()
   // 재생기는 편집곡의 구간들도 곡처럼 안다
+  // 다른 앱에서 「온음으로 열기」로 건네받았지만 내 음악에는 없는 곡(이번 한 번만 듣는다)
+  const [guest, setGuest] = useState<Track | null>(null)
   const playable = useMemo(() => {
     const byId = new Map(tracks.map((t) => [t.id, t]))
-    return [...tracks, ...edits.items.flatMap((e) => partTracks(e, byId))]
-  }, [tracks, edits.items])
+    return [...tracks, ...edits.items.flatMap((e) => partTracks(e, byId)), ...(guest && !byId.has(guest.id) ? [guest] : [])]
+  }, [tracks, edits.items, guest])
   const player = usePlayer(playable)
+  const playerRef = useRef(player)
+  playerRef.current = player
+  const tracksRef = useRef(tracks)
+  tracksRef.current = tracks
   // 업데이트 뒤 한 번: 새로워진 점. 처음 쓰는 사람에게는 띄우지 않는다
   const [news, setNews] = useState(false)
   const closeNews = useCallback(() => { setNews(false); save('notesSeen', NOTES.id) }, [])
@@ -204,10 +210,35 @@ export default function App() {
     const fromHash = () => { if (receiveUrl(location.hash)) history.replaceState(null, '', location.pathname + location.search) }
     fromHash()
     if (!isNative) { window.addEventListener('hashchange', fromHash); return () => window.removeEventListener('hashchange', fromHash) }
-    CapApp.getLaunchUrl().then((r) => receiveUrl(r?.url)).catch(() => {})
-    const h = CapApp.addListener('appUrlOpen', (e) => { receiveUrl(e.url) })
+    CapApp.getLaunchUrl().then((r) => { if (r?.url && !receiveUrl(r.url)) setOpened({ url: r.url, launch: true }) }).catch(() => {})
+    const h = CapApp.addListener('appUrlOpen', (e) => { if (!receiveUrl(e.url)) setOpened({ url: e.url, launch: false }) })
     return () => { h.then((x) => x.remove()) }
   }, [])
+
+  // 음악 파일로 열렸을 때(파일 관리자·메신저의 「온음으로 열기」): 내 음악을 다 읽은 뒤에 튼다
+  const [opened, setOpened] = useState<{ url: string; launch: boolean } | null>(null)
+  const [guestGo, setGuestGo] = useState('')
+  const libReady = !!raw
+  useEffect(() => {
+    if (!opened || !libReady) return
+    let off = false
+    openAudio(opened.url, opened.launch).then((t) => {
+      if (off) return
+      setOpened(null)
+      if (!t || t === 'skip') return
+      const hit = tracksRef.current.find((x) => x.id === t.id) ?? tracksRef.current.find((x) => !!x.path && x.path === t.path)
+      if (hit) {
+        // 내 음악에 있는 곡: 같은 갈래(음악·강의) 목록으로 틀어 반복·가사·이어 듣기가 그대로 된다
+        playerRef.current.playFrom(tracksRef.current.filter((x) => !!x.talk === !!hit.talk), hit.id)
+      } else { setGuest(t); setGuestGo(t.id + ':' + Date.now()) }
+      setTab('now')
+    })
+    return () => { off = true }
+  }, [opened, libReady])
+  // 내 음악에 없는 곡은 재생기가 그 곡을 알게 된 다음(다음 그리기)에 튼다
+  useEffect(() => {
+    if (guestGo && guest) playerRef.current.playFrom([guest], guest.id, undefined, true)
+  }, [guestGo]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!scan || !raw || tracks.length === 0) return <><FirstScreen onDone={(r, h) => { setHidden(h); setRaw(r) }} /><IncomingSheet /></>
 

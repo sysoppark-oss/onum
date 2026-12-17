@@ -30,6 +30,17 @@
                 <data android:scheme="onum" android:host="c" />
             </intent-filter>
 
+            <!-- 파일 관리자·메신저에서 음악 파일을 누르면 「온음」으로 열 수 있게 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="application/ogg" />
+                <data android:mimeType="application/x-flac" />
+            </intent-filter>
+
         </activity>
 
         <!-- 홈 화면 위젯: 지금 듣는 곡 -->

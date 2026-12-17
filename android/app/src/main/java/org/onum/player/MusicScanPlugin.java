@@ -682,6 +682,90 @@ public class MusicScanPlugin extends Plugin {
         call.resolve(ret);
     }
 
+    /**
+     * 다른 앱(파일 관리자·메신저)이 건넨 음악 파일을 열 준비를 한다.
+     * 휴대폰 음악 폴더에 있는 파일이면 그 자리를 그대로 쓰고, 아니면 앱 임시 공간에 옮겨 담아 그 자리를 돌려준다.
+     * launch: 앱이 켜질 때 받은 것. 「최근 앱」에서 다시 켠 것이면 같은 파일을 또 틀지 않게 skip을 돌려준다.
+     */
+    @PluginMethod
+    public void openAudio(PluginCall call) {
+        String s = call.getString("uri");
+        JSObject out = new JSObject();
+        if (s == null) { call.resolve(out); return; }
+        if (Boolean.TRUE.equals(call.getBoolean("launch", false))) {
+            Intent in = getActivity() != null ? getActivity().getIntent() : null;
+            if (in != null && (in.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) { out.put("skip", true); call.resolve(out); return; }
+        }
+        try {
+            Uri u = Uri.parse(s);
+            ContentResolver cr = getContext().getContentResolver();
+            String name = null, path = null;
+            long size = 0;
+            if ("file".equals(u.getScheme())) {
+                path = u.getPath();
+            } else {
+                try (Cursor c = cr.query(u, null, null, null, null)) {
+                    if (c != null && c.moveToFirst()) {
+                        int i = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                        if (i >= 0) name = c.getString(i);
+                        i = c.getColumnIndex(android.provider.OpenableColumns.SIZE);
+                        if (i >= 0) size = c.getLong(i);
+                        i = c.getColumnIndex("_data");
+                        if (i >= 0) path = c.getString(i);
+                    }
+                } catch (Exception ignored) {
+                    // 이름·크기를 알려 주지 않는 앱도 있다
+                }
+            }
+            java.io.File f = path != null ? new java.io.File(path) : null;
+            boolean direct = f != null && f.isFile() && f.canRead();
+            if (direct) {
+                name = f.getName();
+                size = f.length();
+            } else {
+                // 임시 공간에 옮겨 담는다(전에 담아 둔 것은 지운다)
+                java.io.File dir = new java.io.File(getContext().getCacheDir(), "open");
+                java.io.File[] old = dir.listFiles();
+                if (old != null) for (java.io.File o : old) o.delete();
+                dir.mkdirs();
+                if (name == null || name.trim().isEmpty()) name = "music";
+                String safe = name.replaceAll("[\\\\/:*?\"<>|\\u0000-\\u001f]", "_");
+                f = new java.io.File(dir, safe);
+                try (InputStream is = cr.openInputStream(u); OutputStream os = new java.io.FileOutputStream(f)) {
+                    if (is == null) { call.resolve(out); return; }
+                    byte[] buf = new byte[65536];
+                    int n;
+                    while ((n = is.read(buf)) > 0) os.write(buf, 0, n);
+                }
+                if (size <= 0) size = f.length();
+            }
+            String title = null, artist = null;
+            long ms = 0;
+            android.media.MediaMetadataRetriever m = new android.media.MediaMetadataRetriever();
+            try {
+                m.setDataSource(f.getAbsolutePath());
+                String d = m.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
+                if (d != null) ms = Long.parseLong(d);
+                title = m.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_TITLE);
+                artist = m.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ARTIST);
+            } catch (Exception ignored) {
+                // 음악 파일이 아니거나 읽을 수 없다
+            } finally {
+                try { m.release(); } catch (Exception ignored) {}
+            }
+            out.put("name", name);
+            out.put("size", size);
+            out.put("path", f.getAbsolutePath());
+            out.put("duration", ms / 1000.0);
+            out.put("title", title == null ? "" : title);
+            out.put("artist", artist == null ? "" : artist);
+            out.put("temp", !direct);
+        } catch (Exception e) {
+            // 열 수 없는 파일: 빈 값
+        }
+        call.resolve(out);
+    }
+
     /** 휴대폰이 길이를 모르는 곡의 길이(ms)를 파일에서 직접 잰다. 못 재면 0. */
     private long measure(String path, long size) {
         String key = path + "|" + size;

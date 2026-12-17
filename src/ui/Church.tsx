@@ -247,7 +247,7 @@ const sample = (s?: string) => (s ? tx(s).replace(/^예\)\s*|^e\.g\.\s*|^例\)\s
 function ChurchForm({ init, onDone }: { init?: Church; onDone: (v: CardInput, pw?: string) => Promise<void> }) {
   const [pre, setPre] = useState<Preset>(presetOf(init))
   const [v, setV] = useState<CardInput>({ kind: init ? kindOf(init) : PRESETS[0].kind, tpl: init ? init.tpl : undefined, name: init?.name ?? '', line: init ? lineOf(init) : '', q: init?.q ?? '', g: init?.g ?? presetOf(init).g,
-    from: init?.from ?? '', date: init ? !!init.d : true, plate: init ? artOf(init) : PRESETS[0].art })
+    from: init?.from ?? '', date: init ? !!init.d : false, plate: init ? artOf(init) : PRESETS[0].art })
   const gTouched = useRef(!!init?.g)
   const artTouched = useRef(!!init)
   const kinds = init && kindOf(init) === 'church' ? ALL_PRESETS : PRESETS

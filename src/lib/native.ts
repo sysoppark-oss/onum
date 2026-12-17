@@ -18,6 +18,7 @@ interface MusicScanPlugin {
   saveLrc(opts: { name: string; text: string; path?: string }): Promise<{ saved: boolean }>
   scan(opts: { minMs: number }): Promise<{ tracks: NativeTrack[]; skippedFolder: number }>
   refresh(): Promise<void>
+  openAudio(opts: { uri: string; launch?: boolean }): Promise<{ skip?: boolean; name?: string; size?: number; path?: string; duration?: number; title?: string; artist?: string; temp?: boolean }>
   addListener(event: 'libraryChanged', fn: () => void): Promise<PluginListenerHandle>
   art(opts: { id: number; albumId: number; size: number }): Promise<{ dataUrl?: string }>
   nowPlaying(opts: { playing: boolean; stop?: boolean; title?: string; artist?: string; brand?: string; pos?: number; dur?: number; rate?: number }): Promise<void>
@@ -77,6 +78,27 @@ export async function scanDevice(): Promise<ScanResult> {
   })
   tracks.sort((a, b) => a.title.localeCompare(b.title, 'ko'))
   return { tracks, skippedShort: 0, skippedFolder: r.skippedFolder }
+}
+
+/** 다른 앱이 건넨 음악 파일(content://·file://)을 곡으로 바꾼다. 열 수 없으면 null, 다시 켠 것이라 건너뛸 때는 'skip' */
+export async function openAudio(uri: string, launch = false): Promise<Track | 'skip' | null> {
+  if (!isNative || !/^(content|file):/i.test(uri)) return null
+  const r = await MusicScan.openAudio({ uri, launch }).catch(() => null)
+  if (!r) return null
+  if (r.skip) return 'skip'
+  if (!r.path || !r.name) return null
+  const guess = r.artist ? null : fromName(r.title || r.name)
+  return {
+    id: `${r.name}|${r.size ?? 0}`,
+    url: Capacitor.convertFileSrc(r.path),
+    title: guess?.artist ? guess.title : r.title || fromName(r.name).title,
+    artist: r.artist || guess?.artist || '',
+    album: '',
+    folder: '',
+    duration: r.duration ?? 0,
+    added: Date.now(),
+    path: r.path,
+  }
 }
 
 /** 휴대폰에 음악·다운로드 폴더를 다시 살펴보게 한다(목록에 아직 안 올라온 곡). */
