@@ -362,10 +362,13 @@ export function QueuePage({ player, tracks, lists, onClose }: { player: Player; 
   )
 }
 
-/** 곡을 찾아 하나씩 담는 창 */
-export function AddSongs({ tracks, has, onAdd, onClose }: { tracks: Track[]; has: (id: string) => boolean; onAdd: (t: Track) => void; onClose: () => void }) {
+/** 곡을 찾아 담는 창. 여러 곡을 골라 한 번에 담을 수 있고, single이면 행을 누를 때 바로 하나만 담는다 */
+export function AddSongs({ tracks, has, onAdd, onClose, single }: { tracks: Track[]; has: (id: string) => boolean; onAdd: (t: Track) => void; onClose: () => void; single?: boolean }) {
   const [q, setQ] = useState('')
   const [, bump] = useState(0)
+  const [picked, setPicked] = useState<string[]>([])
+  const byId = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks])
+  const pick = (id: string) => setPicked((old) => (old.includes(id) ? old.filter((x) => x !== id) : [...old, id]))
   // 휴대폰에 새로 받은 곡이 있으면 열 때 바로 찾아 온다(폴더부터 다시 살펴보게 하고, 4초 스로틀도 건너뛴다)
   const [look, setLook] = useState<'idle' | 'busy' | number>('idle')
   const find = useCallback(async (force: boolean) => { setLook('busy'); setLook(await rescan(force, force)) }, [])
@@ -408,16 +411,37 @@ export function AddSongs({ tracks, has, onAdd, onClose }: { tracks: Track[]; has
         <VirtualList items={found} className="list" render={(t) => {
           const x = info(t)
           const got = has(t.id)
+          if (single) {
+            return (
+              <li key={t.id}>
+                <button className="lrow" disabled={got} onClick={() => { onAdd(t); bump((n) => n + 1) }}>
+                  <span className="x"><span className="x1">{!q && fresh.has(t.id) && <b className="newb">{tx("새 곡")}</b>}{x.song}</span><span className="x2">{whoLine(x) || ' '}</span></span>
+                  <span className={'tag' + (got ? ' got' : '')}>{got ? tx("담김") : tx("담기")}</span>
+                </button>
+              </li>
+            )
+          }
+          const at = picked.indexOf(t.id)
+          const on = got || at >= 0
           return (
-            <li key={t.id}>
-              <button className="lrow" disabled={got} onClick={() => { onAdd(t); bump((n) => n + 1) }}>
+            <li key={t.id} className={at >= 0 ? 'on' : undefined}>
+              <button className="lrow" disabled={got} aria-pressed={at >= 0} onClick={() => pick(t.id)}>
                 <span className="x"><span className="x1">{!q && fresh.has(t.id) && <b className="newb">{tx("새 곡")}</b>}{x.song}</span><span className="x2">{whoLine(x) || ' '}</span></span>
-                <span className={'tag' + (got ? ' got' : '')}>{got ? tx("담김") : tx("담기")}</span>
+                <span className={'tag' + (on ? ' got' : '')}>{got ? tx("담김") : at >= 0 ? tx("고름 {0}", at + 1) : tx("담기")}</span>
               </button>
             </li>
           )
         }} />
       </div>
+      {!single && picked.length > 0 && (
+        <div className="nb">
+          <button className="ghost" onClick={() => setPicked([])}>{tx("고르기 풀기")}</button>
+          <button className="go" onClick={() => {
+            for (const id of picked) { const t = byId.get(id); if (t) onAdd(t) }
+            setPicked([]); bump((n) => n + 1)
+          }}>{tx("{0}곡 담기", nf.format(picked.length))}</button>
+        </div>
+      )}
     </Sheet>
   )
 }

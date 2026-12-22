@@ -349,7 +349,7 @@ export function SettingsScreen({ easy, setEasy, onFolders, battery, onBattery, v
         {onFolders && (
           <li>
             <button className="lrow" onClick={onFolders}>
-              <span className="x"><span className="x1">{tx("가져올 폴더")}</span><span className="x2">{tx("듣지 않는 폴더는 빼 둘 수 있어요")}</span></span>
+              <span className="x"><span className="x1">{tx("음악 관리")}</span><span className="x2">{tx("가져올 폴더 · 숨긴 곡 · 폴더에서 곡 가져오기")}</span></span>
               <span className="go-r" aria-hidden="true"><Icon n="chev" s={18} /></span>
             </button>
           </li>

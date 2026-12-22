@@ -10,7 +10,6 @@ import { shown, useKjv } from '../lib/kjv'
 import { classify, loadOverrides } from '../lib/kind'
 import { Icon, nf } from './common'
 import { LANGS, lang, setLang, tx, type Lang } from "../lib/i18n";
-import { Page } from './Sheets'
 import { appLink, lineOf, link, useChurch } from '../lib/church'
 import { Plate } from './Church'
 import { getUrl, TEST_APK_URL } from '../lib/channel'
@@ -276,24 +275,6 @@ export function FirstScreen({ onDone }: { onDone: (r: ScanResult, hidden: string
         <NameLine />
       </div>
     </div>
-  )
-}
-
-/** 쉼 › 가져올 폴더 */
-export function FoldersPage({ tracks, hidden, setHidden, onClose }: { tracks: Track[]; hidden: string[]; setHidden: (h: string[]) => void; onClose: () => void }) {
-  const toggle = (key: string, name: string) => {
-    const off = hidden.includes(key) || hidden.includes(name)
-    const next = off ? hidden.filter((x) => x !== key && x !== name) : [...hidden.filter((x) => x !== name), key]
-    // 하나도 안 남기는 건 막는다
-    if (tracks.every((t) => next.includes(folderKey(t)) || next.includes(t.folder))) return
-    setHidden(next)
-    save('hiddenFolders', next)
-  }
-  return (
-    <Page label={tx("가져올 폴더")} onClose={onClose}>
-      <p className="hint">{tx("빼 둔 폴더의 곡은 음악·목록에 나오지 않아요. 파일은 지워지지 않아요.")}</p>
-      <FolderList tracks={tracks} hidden={hidden} onToggle={toggle} />
-    </Page>
   )
 }
 

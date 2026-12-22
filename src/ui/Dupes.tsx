@@ -7,7 +7,7 @@ import { info, nf, whoLine } from './common'
 import { tx } from "../lib/i18n";
 import { Page } from './Sheets'
 
-export interface Hide { ids: string[]; hide: (ids: string[]) => void; showAll: () => void; notSame: (key: string) => void }
+export interface Hide { ids: string[]; hide: (ids: string[]) => void; show: (ids: string[]) => void; showAll: () => void; notSame: (key: string) => void }
 
 function quality(t: Track): string {
   return t.bitrate ? `${Math.round(t.bitrate / 1000)}kbps` : ''

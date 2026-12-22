@@ -112,7 +112,7 @@ function EditPage({ ed, edits, tracks, byId, player, play, onClose }: {
           <button className="textbtn" onClick={() => setSure(true)}>{tx("이 편집곡 지우기")}</button>
         </div>
       )}
-      {picking && <AddSongs tracks={music} has={() => false} onAdd={(t) => { setPicking(false); setClip({ t, k: null }) }} onClose={closePick} />}
+      {picking && <AddSongs tracks={music} has={() => false} single onAdd={(t) => { setPicking(false); setClip({ t, k: null }) }} onClose={closePick} />}
       {clip && (
         <ClipSheet t={clip.t} init={clip.init} player={player} done={clip.k == null ? tx("넣기") : tx("고치기")}
           onSave={(s, e) => (clip.k == null ? edits.addPart(ed.id, { tid: clip.t.id, s, e }) : edits.setPart(ed.id, clip.k, { tid: clip.t.id, s, e }))}

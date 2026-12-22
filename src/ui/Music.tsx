@@ -9,6 +9,7 @@ import { byLecture, lectureOf, natural } from '../lib/kind'
 import { load, save } from '../lib/store'
 import { tx } from "../lib/i18n";
 import { ChooseListSheet, LevelSheet, RenameSheet, RepeatSheet, TrimSheet } from './Sheets'
+import type { Hide } from './Dupes'
 import { canRescan, rescan } from '../lib/rescan'
 
 type Sort = 'name' | 'recent' | 'often'
@@ -32,8 +33,8 @@ function Hl({ text, q }: { text: string; q: string }) {
 
 export type MoveKind = (t: Track, scope: 'one' | 'folder', talk: boolean) => void
 
-export function MusicScreen({ tracks: all, scan, player, lists, onPlayed, onKind }: {
-  tracks: Track[]; scan: ScanResult; player: Player; lists: Playlists; onPlayed: () => void; onKind: MoveKind
+export function MusicScreen({ tracks: all, scan, player, lists, onPlayed, onKind, hide }: {
+  tracks: Track[]; scan: ScanResult; player: Player; lists: Playlists; onPlayed: () => void; onKind: MoveKind; hide: Hide
 }) {
   const [mode, setModeState] = useState<'music' | 'talk'>(() => load('libMode', 'music'))
   const setMode = (m: 'music' | 'talk') => { setModeState(m); save('libMode', m) }
@@ -289,6 +290,7 @@ export function MusicScreen({ tracks: all, scan, player, lists, onPlayed, onKind
       {renameT && <RenameSheet t={renameT} onClose={closeRename} />}
       {menu && <ItemMenu t={menu} player={player} onClose={closeMenu} onKind={onKind} onTrim={() => setTrimT(menu)} onLevel={() => setLevelT(menu)}
         onRename={() => setRenameT(menu)}
+        onHide={() => { hide.hide([menu.id]); setNote(tx("목록에서 숨겼어요. 설정 › 음악 관리에서 다시 보이게 할 수 있어요.")) }}
         onSave={() => setSaveIds([menu.id])} onPlay={() => {
           const list = menu.talk ? talks.filter((x) => x.folder === menu.folder).sort(byLecture) : tracks
           player.playFrom(list, menu.id, menu.talk ? 0 : undefined, menu.talk)
@@ -301,14 +303,30 @@ export function MusicScreen({ tracks: all, scan, player, lists, onPlayed, onKind
 }
 
 /** 길게 눌렀을 때 */
-function ItemMenu({ t, player, onClose, onKind, onSave, onPlay, onTrim, onLevel, onRename }: {
-  t: Track; player: Player; onClose: () => void; onKind: MoveKind; onSave: () => void; onPlay: () => void; onTrim: () => void; onLevel: () => void; onRename: () => void
+function ItemMenu({ t, player, onClose, onKind, onSave, onPlay, onTrim, onLevel, onRename, onHide }: {
+  t: Track; player: Player; onClose: () => void; onKind: MoveKind; onSave: () => void; onPlay: () => void; onTrim: () => void; onLevel: () => void; onRename: () => void; onHide: () => void
 }) {
   const x = info(t)
   const l = t.talk ? lectureOf(t) : null
   const done = !!player.talkDone[t.id]
   const go = (fn: () => void) => () => { fn(); onClose() }
   const where = t.talk ? tx("음악으로") : tx("강의로")
+  // 파일이 어디 있는지: 설치형 앱은 휴대폰 안 경로(폴더에서 가져온 곡은 content:// 주소)
+  const spot = t.path || t.saf || t.folderPath || t.folder || ''
+  const [copied, setCopied] = useState(false)
+  const copy = async () => {
+    let ok = false
+    try { await navigator.clipboard.writeText(spot); ok = true } catch { /* 아래 방법 */ }
+    if (!ok) {
+      try {
+        const ta = document.createElement('textarea')
+        ta.value = spot; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0'
+        document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove()
+      } catch { ok = false }
+    }
+    setCopied(ok)
+    window.setTimeout(() => setCopied(false), 1800)
+  }
   return (
     <Sheet label={l ? l.name : x.song} onClose={onClose}>
       <div className="who-s">
@@ -324,6 +342,12 @@ function ItemMenu({ t, player, onClose, onKind, onSave, onPlay, onTrim, onLevel,
         {t.talk && <button onClick={go(() => player.markDone(t.id, !done))}><Icon n={done ? 'undo' : 'check'} s={20} />{done ? tx("안 들은 것으로 되돌리기") : tx("다 들은 것으로 표시")}</button>}
         <button onClick={go(() => onKind(t, 'one', !t.talk))}><Icon n="move" s={20} />{where} {tx("옮기기")}<small>{t.talk ? tx("강의가 아니에요") : tx("강의예요")}</small></button>
         {t.folder && <button onClick={go(() => onKind(t, 'folder', !t.talk))}><Icon n="move" s={20} /><span className="one">「{t.folder}{tx("」 폴더 모두 ")}{where}</span></button>}
+        <button onClick={go(onHide)}><Icon n="eyeoff" s={20} />{tx("이 곡 목록에서 숨기기")}<small>{tx("파일은 그대로")}</small></button>
+      </div>
+      <div className="spot">
+        <p className="spot-l">{tx("파일 자리")}</p>
+        <p className="spot-p">{spot || tx("알 수 없어요")}</p>
+        {spot && <button className="pillbtn small" onClick={() => void copy()}>{copied ? tx("복사했어요") : tx("복사")}</button>}
       </div>
     </Sheet>
   )

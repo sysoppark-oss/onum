@@ -24,7 +24,8 @@ import { NowScreen } from './ui/Now'
 import { MusicScreen } from './ui/Music'
 import { ListsScreen } from './ui/Lists'
 import { RestScreen, SettingsScreen } from './ui/Rest'
-import { FirstScreen, FoldersPage } from './ui/First'
+import { FirstScreen } from './ui/First'
+import { ManagePage } from './ui/Manage'
 import { rescan, setRescanner } from './lib/rescan'
 import { applyRename, useRenames } from './lib/renames'
 import { pickedToTrack, usePicked } from './lib/picked'
@@ -57,6 +58,7 @@ export default function App() {
   const hide: Hide = useMemo(() => ({
     ids: hiddenIds,
     hide: (ids) => setHiddenIds((o) => { const n = [...new Set([...o, ...ids])]; save('hiddenIds', n); return n }),
+    show: (ids) => setHiddenIds((o) => { const drop = new Set(ids); const n = o.filter((x) => !drop.has(x)); save('hiddenIds', n); return n }),
     showAll: () => { setHiddenIds([]); save('hiddenIds', []) },
     notSame: (k) => setNotSame((o) => { const n = [...o, k]; save('notSame', n); return n }),
   }), [hiddenIds])
@@ -263,7 +265,7 @@ export default function App() {
         ) : (
           <>
             {tab === 'now' && <NowScreen tracks={tracks} player={player} vol={vol} loud={loud} output={output} lists={lists} edits={edits} onSleep={openSleep} />}
-            {tab === 'music' && <MusicScreen tracks={tracks} scan={scan} player={player} lists={lists} onPlayed={() => setTab('now')} onKind={moveKind} />}
+            {tab === 'music' && <MusicScreen tracks={tracks} scan={scan} player={player} lists={lists} onPlayed={() => setTab('now')} onKind={moveKind} hide={hide} />}
             {tab === 'lists' && <ListsScreen tracks={tracks} music={music} player={player} lists={lists} edits={edits} onPlayed={() => setTab('now')} hide={hide} notSame={notSame} />}
             {tab === 'rest' && <RestScreen player={player} music={music} />}
             {tab === 'set' && <SettingsScreen easy={easy} setEasy={setEasy} onFolders={() => setFolders(true)} battery={battery} onBattery={() => setBatteryOpen(true)} verseSpeed={verseSpeed} setVerseSpeed={setVerseSpeed} player={player} onNews={() => setNews(true)} onCheck={runCheck} />}
@@ -290,7 +292,7 @@ export default function App() {
       <AiBar hidden={!!aiT} lift={!easy && tab === 'now'} wide={!(player.current && tab !== 'now' && !easy)} onOpen={(id) => { const t = tracks.find((x) => x.id === id); if (t) setAiT(t) }} />
       {aiT && <KaraokePage t={aiT} player={player} output={output} onClose={closeAiT} />}
       {sleeping && <SleepSheet player={player} onClose={closeSleep} />}
-      {folders && <FoldersPage tracks={allTracks} hidden={hidden} setHidden={setHidden} onClose={closeFolders} />}
+      {folders && <ManagePage tracks={allTracks} hidden={hidden} setHidden={setHidden} hide={hide} onClose={closeFolders} />}
       {news && !batteryOpen && <WhatsNew onClose={closeNews} />}
       {apk && !news && !batteryOpen && <UpdateSheet r={apk} onClose={() => setApk(null)} />}
       {batteryOpen && <BatteryPage b={battery} onClose={closeBattery} />}
