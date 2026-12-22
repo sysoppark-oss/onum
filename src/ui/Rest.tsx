@@ -32,6 +32,7 @@ import { VERSE_SPEEDS, type VerseSpeed } from './VerseStrip'
 import { GLYPHS, GlyphChip, MY_WORDS_MAX, MY_WORD_LEN, NOTE_AMOUNTS, NOTE_COLORS, NOTE_MOVES, NOTE_TEXTS, WORD_GROUPS, setGlyph, setNoteAmount, setNoteColor, setNoteMove, setWords, useGlyph, useNoteAmount, useNoteColor, useNoteMove, useWords } from '../lib/glyph'
 import { jred } from './JRed'
 import { GuidePage, hasGuide } from './HelpClips'
+import { InstallSheet } from './Update'
 
 const REPO = 'https://github.com/sysoppark-oss/onum'
 const MAIL = 'sysoppark@gmail.com'
@@ -141,6 +142,8 @@ export function SettingsScreen({ easy, setEasy, onFolders, battery, onBattery, v
   const [chk, setChk] = useState('')
   const [ready, setReady] = useState(() => hasPending()) // 받아 둔 새 판을 바로 바꿔 끼울 수 있음
   const [about, setAbout] = useState(false)
+  const [install, setInstall] = useState(false)
+  const closeInstall = useCallback(() => setInstall(false), [])
   const [guide, setGuide] = useState(false)
   const closeGuide = useCallback(() => setGuide(false), [])
   const [privacy, setPrivacy] = useState(false)
@@ -368,6 +371,14 @@ export function SettingsScreen({ easy, setEasy, onFolders, battery, onBattery, v
             <Icon n="chev" s={20} />
           </button>
         </li>
+        {(isNative || import.meta.env.DEV) && !STORE && (
+          <li>
+            <button className="lrow" onClick={() => setInstall(true)}>
+              <span className="x"><span className="x1">{tx("시험판 설치 안내")}</span><span className="x2">{tx("「유해한 파일일 수도 있습니다」가 떠도 설치하는 방법")}</span></span>
+              <Icon n="chev" s={20} />
+            </button>
+          </li>
+        )}
         {isNative && !STORE && (
           <li>
             <div className="lrow">
@@ -387,6 +398,7 @@ export function SettingsScreen({ easy, setEasy, onFolders, battery, onBattery, v
 
       {eqOpen && <EqPage onClose={closeEq} />}
       {about && <AboutPage onClose={closeAbout} />}
+      {install && <InstallSheet onClose={closeInstall} />}
       {guide && <GuidePage onClose={closeGuide} />}
       {privacy && <PrivacyPage onClose={closePrivacy} />}
     </div>

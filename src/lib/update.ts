@@ -52,8 +52,9 @@ export async function fetchRemote(): Promise<Remote | null> {
 
 // 새 판 소식: 설정 탭에 표시를 띄우려고 앱 어디서나 본다. web = 받아 두어 바로 바꿀 수 있음, apk = 새로 설치할 판
 type Upd = 'none' | 'web' | 'apk'
-// 개발 서버에서 ?upd=web / ?upd=apk 로 화면을 시험한다
-let upd: Upd = import.meta.env.DEV && typeof location !== 'undefined' ? ((new URLSearchParams(location.search).get('upd') as Upd | null) ?? 'none') : 'none'
+// 개발 서버에서 ?upd=web / ?upd=apk 로 화면을 시험한다(?upd=apk&run=146 이면 새 판 시트의 시험판 번호)
+const devQ = import.meta.env.DEV && typeof location !== 'undefined' ? new URLSearchParams(location.search) : null
+let upd: Upd = (devQ?.get('upd') as Upd | null) ?? 'none'
 const updSubs = new Set<() => void>()
 const setUpd = (u: Upd) => { if (u !== upd) { upd = u; updSubs.forEach((f) => f()) } }
 export const useUpd = () => useSyncExternalStore((f) => { updSubs.add(f); return () => { updSubs.delete(f) } }, () => upd)
@@ -61,6 +62,8 @@ export const useUpd = () => useSyncExternalStore((f) => { updSubs.add(f); return
 /** 하루 몇 번만 본다. 돌려주는 값: 'apk'면 새로 설치할 판, 'web'이면 받아 둔 판, 없으면 null */
 export type Check = { kind: 'apk' | 'web' | 'same'; r: Remote; err?: string }
 export async function checkUpdate(force = false): Promise<Check | null> {
+  // 개발 서버 ?upd=apk: 설정의 「받기」로 새 판 시트를 실제로 열어 본다(받기는 브라우저 대신 성공으로 친다)
+  if (devQ?.get('upd') === 'apk') return { kind: 'apk', r: { sha: 'dev-apk', native: 'dev', run: Number(devQ.get('run') ?? 0), at: '', apk: TEST_APK_URL } }
   const c = await checkUpdate0(force)
   if (c) setUpd(c.kind === 'same' ? 'none' : c.kind === 'web' ? (hasPending() ? 'web' : 'none') : 'apk')
   return c

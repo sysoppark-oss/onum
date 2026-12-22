@@ -1125,6 +1125,20 @@ a.go { display: inline-flex; align-items: center; justify-content: center; text-
 .upd-t span { font-size: 13px; line-height: 1.45; color: var(--ink2); }
 .upd-banner .pillbtn { flex-shrink: 0; }
 
+/* 새 판 설치 안내: 다섯 단계를 하나씩 크게 보여 준다(안드로이드 설치 화면은 앱이 볼 수 없어 「다음」으로 넘긴다) */
+.iguide { display: flex; flex-direction: column; gap: 12px; }
+.iguide-dots { display: flex; align-items: center; gap: 6px; }
+.iguide-dots li { flex: 1; display: flex; align-items: center; justify-content: center; height: 28px; border-radius: 14px; background: var(--sf); color: var(--ink3); font-size: 14px; font-weight: 800; }
+.iguide-dots li.done { background: var(--line); color: var(--ink2); }
+.iguide-dots li.on { background: var(--ink); color: var(--on-ink); }
+.iguide-card { display: flex; flex-direction: column; gap: 10px; padding: 18px 18px 20px; border-radius: 20px; background: var(--sf); }
+.iguide-tag { font-size: 13px; font-weight: 700; color: var(--ink2); }
+.iguide-quote { align-self: flex-start; padding: 8px 12px; border-radius: 12px; background: var(--bg); font-size: 18px; font-weight: 800; line-height: 1.45; letter-spacing: -0.02em; }
+.iguide-h { font-size: 22px; font-weight: 800; line-height: 1.4; letter-spacing: -0.02em; }
+.iguide-path { align-self: flex-start; padding: 10px 14px; border-radius: 12px; background: var(--bg); box-shadow: inset 0 0 0 2px var(--ink3); font-size: 19px; font-weight: 800; line-height: 1.4; letter-spacing: -0.02em; }
+.iguide-b { font-size: 16px; line-height: 1.65; }
+.iguide-sub { font-size: 13px; line-height: 1.55; color: var(--ink2); }
+
 /* 소리 모양: 콘솔식(레벨 미터·스펙트럼·스테레오 위상) · 고요 */
 .shape.v-meter, .shape.v-spec, .shape.v-phase { height: 84px; margin-top: 12px; } /* 파형과 비슷한 높이: 지금 화면이 한 화면에 들게 */
 .shape .cvbox { position: absolute; left: 0; right: 0; top: 0; bottom: 10px; pointer-events: none; }

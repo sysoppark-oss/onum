@@ -491,12 +491,8 @@ button.rowbtn:active { background: var(--sf); }
 .folders { margin-top: 2rem; display: flex; flex-direction: column; }
 .folders .sub { margin: 0 0 0.5rem; }
 .fl { display: flex; align-items: center; gap: 0.75rem; min-height: 3.25rem; width: 100%; font-size: 1rem; font-weight: 600; }
-.fl .fn { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 0.1rem; }
-.fl .fnn { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fl .fpath { max-width: 100%; font-size: 0.75rem; font-weight: 500; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fl .fn { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fl .num { font-size: 0.875rem; font-weight: 500; color: var(--ink2); flex-shrink: 0; }
-.saf-pick { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
-.saf-pick-go { margin-top: 0.6rem; }
 .cb { width: 1.625rem; height: 1.625rem; border-radius: 0.5rem; box-shadow: inset 0 0 0 2px var(--ink3); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .fl.on .cb { background: var(--ink); color: var(--on-ink); box-shadow: none; }
 .fl:not(.on) .fn { color: var(--ink2); }
@@ -619,10 +615,6 @@ label.pick:focus-within { outline: 0.1875rem solid var(--now); outline-offset: 2
 .menu button .one { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .menu button small { margin-left: auto; font-size: 0.8125rem; color: var(--ink2); font-weight: 600; white-space: nowrap; }
 .menu svg { flex-shrink: 0; }
-.spot { margin-top: 0.875rem; padding: 0.75rem 0.875rem; border: 1px solid var(--line); border-radius: 0.75rem; display: flex; align-items: center; gap: 0.625rem; }
-.spot-l { font-size: 0.8125rem; font-weight: 700; color: var(--ink2); flex-shrink: 0; }
-.spot-p { flex: 1; min-width: 0; font-size: 0.8125rem; line-height: 1.45; word-break: break-all; color: var(--ink); }
-.model-info { list-style: disc; padding-left: 1.25rem; margin: 0.5rem 0; display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.875rem; line-height: 1.5; color: var(--ink2); }
 .chips4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(3.5rem, 1fr)); gap: 0.375rem; }
 .chips4 button { min-height: 3.25rem; border-radius: 1rem; background: var(--sf); font-size: 1rem; font-weight: 700; text-align: center; }
 .chips4 button.on { background: var(--ink); color: var(--on-ink); font-weight: 800; }
@@ -1133,6 +1125,20 @@ a.go { display: inline-flex; align-items: center; justify-content: center; text-
 .upd-t b { font-size: 1rem; font-weight: 800; }
 .upd-t span { font-size: 0.8125rem; line-height: 1.45; color: var(--ink2); }
 .upd-banner .pillbtn { flex-shrink: 0; }
+
+/* 새 판 설치 안내: 다섯 단계를 하나씩 크게 보여 준다(안드로이드 설치 화면은 앱이 볼 수 없어 「다음」으로 넘긴다) */
+.iguide { display: flex; flex-direction: column; gap: 0.75rem; }
+.iguide-dots { display: flex; align-items: center; gap: 0.375rem; }
+.iguide-dots li { flex: 1; display: flex; align-items: center; justify-content: center; height: 1.75rem; border-radius: 0.875rem; background: var(--sf); color: var(--ink3); font-size: 0.875rem; font-weight: 800; }
+.iguide-dots li.done { background: var(--line); color: var(--ink2); }
+.iguide-dots li.on { background: var(--ink); color: var(--on-ink); }
+.iguide-card { display: flex; flex-direction: column; gap: 0.625rem; padding: 1.125rem 1.125rem 1.25rem; border-radius: 1.25rem; background: var(--sf); }
+.iguide-tag { font-size: 0.8125rem; font-weight: 700; color: var(--ink2); }
+.iguide-quote { align-self: flex-start; padding: 0.5rem 0.75rem; border-radius: 0.75rem; background: var(--bg); font-size: 1.125rem; font-weight: 800; line-height: 1.45; letter-spacing: -0.02em; }
+.iguide-h { font-size: 1.375rem; font-weight: 800; line-height: 1.4; letter-spacing: -0.02em; }
+.iguide-path { align-self: flex-start; padding: 0.625rem 0.875rem; border-radius: 0.75rem; background: var(--bg); box-shadow: inset 0 0 0 2px var(--ink3); font-size: 1.1875rem; font-weight: 800; line-height: 1.4; letter-spacing: -0.02em; }
+.iguide-b { font-size: 1rem; line-height: 1.65; }
+.iguide-sub { font-size: 0.8125rem; line-height: 1.55; color: var(--ink2); }
 
 /* 소리 모양: 콘솔식(레벨 미터·스펙트럼·스테레오 위상) · 고요 */
 .shape.v-meter, .shape.v-spec, .shape.v-phase { height: 5.25rem; margin-top: 0.75rem; } /* 파형과 비슷한 높이: 지금 화면이 한 화면에 들게 */
