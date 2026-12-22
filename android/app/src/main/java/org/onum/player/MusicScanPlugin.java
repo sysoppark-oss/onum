@@ -2,6 +2,7 @@ package org.onum.player;
 
 import android.Manifest;
 import android.content.BroadcastReceiver;
+import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.ContentUris;
 import android.content.Context;
@@ -18,7 +19,9 @@ import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.DocumentsContract;
 import android.provider.MediaStore;
+import android.provider.OpenableColumns;
 import android.util.Base64;
 import android.util.Size;
 
@@ -325,6 +328,251 @@ public class MusicScanPlugin extends Plugin {
             out.write(call.getString("text", "").getBytes(java.nio.charset.StandardCharsets.UTF_8));
             JSObject o = new JSObject(); o.put("saved", true); call.resolve(o);
         } catch (Exception e) { call.reject("write_failed"); }
+    }
+
+    /* ───────── 폴더·파일 골라서 추가(SAF) ─────────
+       앱이 저장소 전체를 읽는 대신, 사용자가 고른 폴더·파일만 읽을 권한을 받아 가져온다.
+       가져온 곡의 정보는 화면(JS)이 onum.picked에 저장하고, 재생은 content:// 주소로 한다. */
+
+    private static final int MAX_PICK = 2000;
+
+    /** 「폴더 고르기」 창을 연다 */
+    @PluginMethod
+    public void pickFolder(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        if (Build.VERSION.SDK_INT >= 26) {
+            try {
+                i.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
+                    DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Music"));
+            } catch (Exception ignored) { }
+        }
+        try { startActivityForResult(call, i, "folderPicked"); } catch (Exception e) { call.reject("no_picker"); }
+    }
+
+    /** 「파일 고르기」 창을 연다(여러 개 고를 수 있다) */
+    @PluginMethod
+    public void pickFiles(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
+            "audio/mpeg", "audio/mp4", "audio/flac", "audio/x-flac", "audio/wav", "audio/x-wav",
+            "audio/ogg", "application/ogg", "audio/aac", "audio/x-aac", "audio/opus", "audio/webm"
+        });
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try { startActivityForResult(call, i, "filesPicked"); } catch (Exception e) { call.reject("no_picker"); }
+    }
+
+    @ActivityCallback
+    private void folderPicked(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Intent data = result.getData();
+        Uri tree = data == null ? null : data.getData();
+        JSObject ret = new JSObject();
+        ret.put("tracks", new JSArray());
+        if (result.getResultCode() != android.app.Activity.RESULT_OK || tree == null) {
+            ret.put("cancelled", true);
+            call.resolve(ret);
+            return;
+        }
+        try {
+            getContext().getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (Exception ignored) { }
+        final int minMs = call.getInt("minMs", 30000);
+        new Thread(() -> {
+            try {
+                JSObject r = listTree(tree, minMs);
+                r.put("tree", tree.toString());
+                r.put("cancelled", false);
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject("saf_failed", e);
+            }
+        }).start();
+    }
+
+    @ActivityCallback
+    private void filesPicked(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Intent data = result.getData();
+        java.util.ArrayList<Uri> uris = new java.util.ArrayList<>();
+        if (result.getResultCode() == android.app.Activity.RESULT_OK && data != null) {
+            ClipData cd = data.getClipData();
+            if (cd != null) {
+                for (int i = 0; i < cd.getItemCount(); i++) {
+                    Uri u = cd.getItemAt(i).getUri();
+                    if (u != null) uris.add(u);
+                }
+            } else if (data.getData() != null) {
+                uris.add(data.getData());
+            }
+        }
+        JSObject ret = new JSObject();
+        JSArray out = new JSArray();
+        ret.put("tracks", out);
+        if (uris.isEmpty()) { ret.put("cancelled", true); call.resolve(ret); return; }
+        final int minMs = call.getInt("minMs", 30000);
+        new Thread(() -> {
+            ContentResolver cr = getContext().getContentResolver();
+            try {
+                for (Uri u : uris) {
+                    try {
+                        cr.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    } catch (Exception ignored) { }
+                    String name = null;
+                    long size = 0;
+                    try (Cursor c = cr.query(u, new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE}, null, null, null)) {
+                        if (c != null && c.moveToFirst()) {
+                            name = c.getString(0);
+                            if (!c.isNull(1)) size = c.getLong(1);
+                        }
+                    } catch (Exception ignored) { }
+                    if (name == null || name.isEmpty()) {
+                        String seg = u.getLastPathSegment();
+                        name = seg == null ? "music" : seg.substring(seg.lastIndexOf('/') + 1);
+                    }
+                    String fp = folderFromDocUri(u);
+                    String folder = fp.isEmpty() ? "" : fp.substring(fp.lastIndexOf('/') + 1);
+                    JSObject o = pickedTrack(cr, u, name, size, fp, folder, minMs);
+                    if (o != null) out.put(o);
+                }
+                ret.put("cancelled", false);
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject("saf_failed", e);
+            }
+        }).start();
+    }
+
+    /** 고른 폴더를 훑어 오디오 파일만 모은다 */
+    private JSObject listTree(Uri tree, int minMs) throws Exception {
+        ContentResolver cr = getContext().getContentResolver();
+        String rootId = DocumentsContract.getTreeDocumentId(tree);
+        String rootName = docName(cr, DocumentsContract.buildDocumentUriUsingTree(tree, rootId));
+        if (rootName == null || rootName.isEmpty()) rootName = "폴더";
+        JSArray out = new JSArray();
+        int[] count = { 0 };
+        walkTree(cr, tree, rootId, rootName, "", 0, minMs, out, count);
+        JSObject r = new JSObject();
+        r.put("name", rootName);
+        r.put("tracks", out);
+        r.put("truncated", count[0] >= MAX_PICK);
+        return r;
+    }
+
+    private void walkTree(ContentResolver cr, Uri tree, String parentId, String rootName, String rel, int depth, int minMs, JSArray out, int[] count) {
+        if (count[0] >= MAX_PICK || depth > 8) return;
+        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId);
+        String[] cols = {
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_SIZE
+        };
+        java.util.ArrayList<String[]> dirs = new java.util.ArrayList<>();
+        try (Cursor c = cr.query(children, cols, null, null, null)) {
+            if (c == null) return;
+            while (c.moveToNext() && count[0] < MAX_PICK) {
+                String docId = c.getString(0);
+                String name = c.getString(1);
+                String mime = c.getString(2);
+                long size = c.isNull(3) ? 0 : c.getLong(3);
+                if (docId == null) continue;
+                if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+                    dirs.add(new String[]{ docId, name == null ? "" : name });
+                } else if (isAudio(name, mime)) {
+                    String folderPath = rel.isEmpty() ? rootName : rootName + "/" + rel;
+                    String[] seg = folderPath.split("/");
+                    String folder = seg.length > 0 ? seg[seg.length - 1] : "";
+                    String display = name == null || name.isEmpty() ? "music" : name;
+                    JSObject o = pickedTrack(cr, DocumentsContract.buildDocumentUriUsingTree(tree, docId), display, size, folderPath, folder, minMs);
+                    if (o != null) { out.put(o); count[0]++; }
+                }
+            }
+        } catch (Exception ignored) { }
+        for (String[] d : dirs) {
+            if (count[0] >= MAX_PICK) return;
+            String sub = rel.isEmpty() ? d[1] : rel + "/" + d[1];
+            walkTree(cr, tree, d[0], rootName, sub, depth + 1, minMs, out, count);
+        }
+    }
+
+    private static final java.util.regex.Pattern PICK_AUDIO =
+        java.util.regex.Pattern.compile("(?i).+\\.(mp3|m4a|aac|flac|wav|ogg|opus|wma|amr)$");
+
+    private static boolean isAudio(String name, String mime) {
+        if (mime != null && mime.startsWith("audio/")) return true;
+        if ("application/ogg".equals(mime) || "application/x-flac".equals(mime)) return true;
+        return name != null && PICK_AUDIO.matcher(name).matches();
+    }
+
+    private String docName(ContentResolver cr, Uri docUri) {
+        try (Cursor c = cr.query(docUri, new String[]{ DocumentsContract.Document.COLUMN_DISPLAY_NAME }, null, null, null)) {
+            if (c != null && c.moveToFirst()) return c.getString(0);
+        } catch (Exception ignored) { }
+        return null;
+    }
+
+    /** 파일 고르기에서 얻은 content:// 주소의 문서 번호(예: primary:Music/찬양/곡.mp3)에서 폴더 경로를 뽑는다 */
+    private static String folderFromDocUri(Uri u) {
+        String s = u.getLastPathSegment();
+        if (s == null) return "";
+        int colon = s.indexOf(':');
+        if (colon < 0) return "";
+        String path = s.substring(colon + 1);
+        int cut = path.lastIndexOf('/');
+        if (cut <= 0) return "";
+        return path.substring(0, cut);
+    }
+
+    /** content:// 문서 하나의 정보(길이·제목·가수). 소리 파일로 읽을 수 없으면 null */
+    private JSObject pickedTrack(ContentResolver cr, Uri docUri, String name, long size, String folderPath, String folder, int minMs) {
+        long ms = 0;
+        String title = null, artist = null;
+        android.media.MediaMetadataRetriever m = new android.media.MediaMetadataRetriever();
+        try {
+            m.setDataSource(getContext(), docUri);
+            String d = m.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
+            if (d != null) ms = Long.parseLong(d);
+            title = m.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_TITLE);
+            artist = m.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ARTIST);
+        } catch (Exception e) {
+            // 소리가 아니거나 읽을 수 없는 파일
+            return null;
+        } finally {
+            try { m.release(); } catch (Exception ignored) { }
+        }
+        if (ms > 0 && minMs > 0 && ms < minMs) return null;
+        if (size <= 0) {
+            try (android.content.res.AssetFileDescriptor afd = cr.openAssetFileDescriptor(docUri, "r")) {
+                size = afd == null ? 0 : Math.max(0, afd.getLength());
+            } catch (Exception ignored) { }
+        }
+        JSObject o = new JSObject();
+        o.put("uri", docUri.toString());
+        o.put("name", name);
+        o.put("size", size);
+        o.put("folder", folder);
+        o.put("folderPath", folderPath);
+        o.put("duration", ms / 1000.0);
+        o.put("title", title == null ? "" : title);
+        o.put("artist", artist == null ? "" : artist);
+        o.put("added", System.currentTimeMillis() / 1000);
+        return o;
+    }
+
+    /** 가져온 곡을 뺐을 때 그 파일의 읽기 권한을 내려놓는다 */
+    @PluginMethod
+    public void releaseUri(PluginCall call) {
+        String s = call.getString("uri");
+        if (s != null) {
+            try {
+                getContext().getContentResolver().releasePersistableUriPermission(Uri.parse(s), Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (Exception ignored) { }
+        }
+        call.resolve();
     }
 
     /** 새 시험판 내려받기 주소를 브라우저로 연다(앱이 직접 설치하지 않는다: Play 프로텍트가 설치 권한 앱을 막기 때문) */

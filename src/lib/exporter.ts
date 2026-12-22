@@ -10,8 +10,9 @@ const FADE = Math.round(SR / 100) // 10ms: 이음매의 '딱' 소리 막기
 
 export async function exportEdit(parts: ExportPart[], name: string, onProgress: (f: number) => void): Promise<{ where: string; url?: string; file?: string }> {
   if (isNative) {
+    // 「폴더·파일 골라 추가」로 가져온 곡은 파일 경로 대신 content:// 주소라 아직 내보내기를 못 한다
+    if (parts.some((p) => !p.t.path)) throw new Error(parts.some((p) => p.t.saf) ? 'saf_unsupported' : 'no_path')
     const ps = parts.map((p) => ({ path: p.t.path ?? '', s: p.s, e: p.e }))
-    if (ps.some((p) => !p.path)) throw new Error('no_path')
     return { where: await nativeExport(ps, name, onProgress) }
   }
   const Ctx = window.OfflineAudioContext || (window as unknown as { webkitOfflineAudioContext: typeof OfflineAudioContext }).webkitOfflineAudioContext

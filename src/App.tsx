@@ -27,6 +27,7 @@ import { RestScreen, SettingsScreen } from './ui/Rest'
 import { FirstScreen, FoldersPage } from './ui/First'
 import { rescan, setRescanner } from './lib/rescan'
 import { applyRename, useRenames } from './lib/renames'
+import { pickedToTrack, usePicked } from './lib/picked'
 import { EasyScreen } from './ui/Easy'
 import { BatteryPage, useBattery } from './ui/Battery'
 import { VerseStrip, type VerseSpeed } from './ui/VerseStrip'
@@ -68,12 +69,14 @@ export default function App() {
       if (!r) return 0
       const old = rawRef.current
       if (!old) return 0
-      const had = new Map(old.tracks.map((t) => [t.id, t]))
+      // MediaStore에서 찾은 곡만 견준다(폴더에서 가져온 곡은 따로 합친다)
+      const oldM = old.tracks.filter((t) => !t.saf)
+      const had = new Map(oldM.map((t) => [t.id, t]))
       const added = r.tracks.filter((t) => !had.has(t.id)).length
       // 새 곡이 들어왔다고 잠깐 알린다(가져오지 않는 폴더의 곡은 세지 않는다)
       const seen = r.tracks.filter((t) => !had.has(t.id) && !isFolderHidden(t, hiddenRef.current)).length
       if (seen) { setNewN(seen); clearTimeout(newTimer.current); newTimer.current = window.setTimeout(() => setNewN(0), 4000) }
-      if (added || r.tracks.length !== old.tracks.length) setRaw({ ...r, tracks: r.tracks.map((t) => had.get(t.id) ?? t) })
+      if (added || r.tracks.length !== oldM.length) setRaw({ ...r, tracks: r.tracks.map((t) => had.get(t.id) ?? t) })
       return added
     })
     // 돌아온 직후에는 휴대폰이 방금 받은 곡을 아직 목록에 올리지 못했을 수 있어,
@@ -84,11 +87,15 @@ export default function App() {
     const off = onLibraryChanged(() => { rescan(true) })
     return () => { setRescanner(null); clearTimeout(again); off(); h.then((x) => x.remove()) }
   }, [!!raw]) // eslint-disable-line react-hooks/exhaustive-deps
+  // 「폴더·파일 골라 추가」로 가져온 곡(설치형 앱)은 스캔 목록에 합친다
+  const picked = usePicked()
+  const pickedTracks = useMemo(() => picked.map(pickedToTrack), [picked])
+  const allTracks = useMemo(() => [...(raw?.tracks.filter((t) => !t.saf) ?? []), ...pickedTracks], [raw, pickedTracks])
   const scan = useMemo<ScanResult | null>(() => {
     if (!raw) return null
     const ids = new Set(hiddenIds)
-    return { ...raw, tracks: raw.tracks.filter((t) => !isFolderHidden(t, hidden) && !ids.has(t.id)) }
-  }, [raw, hidden, hiddenIds])
+    return { ...raw, tracks: allTracks.filter((t) => !isFolderHidden(t, hidden) && !ids.has(t.id)) }
+  }, [raw, hidden, hiddenIds, allTracks])
   // 강의와 음악 가르기(사용자가 옮긴 것은 기억)
   const [kinds, setKinds] = useState<KindOverrides>(loadOverrides)
   // 「이름 고치기」: 고친 이름을 곡 전체에 반영한다(파일 태그는 그대로)
@@ -280,10 +287,10 @@ export default function App() {
       {vol.flash && !newN && (tab !== 'now' || easy) && (
         <p className={'toast' + (loud ? ' over' : '')} role="status">{tx("음량 ")}<span className="num">{vol.percent}%</span>{loud && tx(" · 권장 음량을 넘었어요")}</p>
       )}
-      <AiBar hidden={!!aiT} lift={!easy && tab === 'now'} wide={!(player.current && tab !== 'now' && !easy)} onOpen={(id) => { const t = raw.tracks.find((x) => x.id === id); if (t) setAiT(t) }} />
+      <AiBar hidden={!!aiT} lift={!easy && tab === 'now'} wide={!(player.current && tab !== 'now' && !easy)} onOpen={(id) => { const t = tracks.find((x) => x.id === id); if (t) setAiT(t) }} />
       {aiT && <KaraokePage t={aiT} player={player} output={output} onClose={closeAiT} />}
       {sleeping && <SleepSheet player={player} onClose={closeSleep} />}
-      {folders && <FoldersPage tracks={raw.tracks} hidden={hidden} setHidden={setHidden} onClose={closeFolders} />}
+      {folders && <FoldersPage tracks={allTracks} hidden={hidden} setHidden={setHidden} onClose={closeFolders} />}
       {news && !batteryOpen && <WhatsNew onClose={closeNews} />}
       {apk && !news && !batteryOpen && <UpdateSheet r={apk} onClose={() => setApk(null)} />}
       {batteryOpen && <BatteryPage b={battery} onClose={closeBattery} />}

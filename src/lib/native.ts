@@ -9,6 +9,12 @@ interface NativeTrack {
   talkFlag?: boolean; genre?: string; bitrate?: number
 }
 
+/** 「폴더·파일 골라 추가」(SAF)로 가져온 곡 하나의 정보 */
+export interface PickedNative {
+  uri: string; name: string; size: number; folder: string; folderPath?: string
+  duration: number; title: string; artist: string; added: number
+}
+
 /** 소리가 나가는 곳 */
 export interface Output { kind: 'speaker' | 'wired' | 'bluetooth'; name?: string; car?: boolean }
 
@@ -20,6 +26,9 @@ interface MusicScanPlugin {
   scan(opts: { minMs: number }): Promise<{ tracks: NativeTrack[]; skippedFolder: number }>
   refresh(): Promise<void>
   openAudio(opts: { uri: string; launch?: boolean }): Promise<{ skip?: boolean; name?: string; size?: number; path?: string; duration?: number; title?: string; artist?: string; temp?: boolean }>
+  pickFolder(opts: { minMs: number }): Promise<{ cancelled?: boolean; tree?: string; name?: string; tracks?: PickedNative[]; truncated?: boolean }>
+  pickFiles(opts: { minMs: number }): Promise<{ cancelled?: boolean; tracks?: PickedNative[] }>
+  releaseUri(opts: { uri: string }): Promise<void>
   addListener(event: 'libraryChanged', fn: () => void): Promise<PluginListenerHandle>
   art(opts: { id: number; albumId: number; size: number }): Promise<{ dataUrl?: string }>
   nowPlaying(opts: { playing: boolean; stop?: boolean; title?: string; artist?: string; brand?: string; pos?: number; dur?: number; rate?: number }): Promise<void>
@@ -101,6 +110,25 @@ export async function openAudio(uri: string, launch = false): Promise<Track | 's
     added: Date.now(),
     path: r.path,
   })
+}
+
+/** 「폴더 고르기」 창을 열고, 고른 폴더 안의 음악 파일을 가져온다(설치형 앱) */
+export async function pickFolderOnDevice(): Promise<{ cancelled: boolean; name: string; tree?: string; tracks: PickedNative[]; truncated?: boolean }> {
+  if (!isNative) return { cancelled: true, name: '', tracks: [] }
+  const r = await MusicScan.pickFolder({ minMs: 30000 })
+  return { cancelled: !!r.cancelled, name: r.name || '', tree: r.tree, tracks: r.tracks || [], truncated: !!r.truncated }
+}
+
+/** 「파일 고르기」 창을 열고, 고른 음악 파일들을 가져온다(여러 개 고를 수 있다) */
+export async function pickFilesOnDevice(): Promise<{ cancelled: boolean; tracks: PickedNative[] }> {
+  if (!isNative) return { cancelled: true, tracks: [] }
+  const r = await MusicScan.pickFiles({ minMs: 30000 })
+  return { cancelled: !!r.cancelled, tracks: r.tracks || [] }
+}
+
+/** 가져온 곡을 뺐을 때 파일 읽기 권한을 내려놓는다 */
+export function releasePicked(uri: string): void {
+  if (isNative) MusicScan.releaseUri({ uri }).catch(() => {})
 }
 
 /** 휴대폰에 음악·다운로드 폴더를 다시 살펴보게 한다(목록에 아직 안 올라온 곡). */

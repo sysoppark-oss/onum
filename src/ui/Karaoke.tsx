@@ -68,6 +68,8 @@ export function KaraokePage({ t, player, output, onClose }: { t: Track; player: 
   const [aiOther, setAiOther] = useState(() => { const j = aiJob(); return j && j.state === 'run' && j.id !== t.id ? j.song : '' })
   const [aiErr, setAiErr] = useState('')
   const useAi = !!(s.ai && aiUrl)
+  // 「폴더·파일 골라 추가」로 가져온 곡(content://)은 파일 경로가 없어 AI 반주를 쓸 수 없다(안전 안내)
+  const safBlocked = isNative && !t.path
   const a = useRef<HTMLAudioElement | null>(null)
   const mic = useRef<MicRecorder | null>(null)
   const frames = useRef<Frame[]>([])
@@ -318,7 +320,8 @@ export function KaraokePage({ t, player, output, onClose }: { t: Track; player: 
 
         {phase !== 'review' && (
           <div className="kara-set">
-            {ai?.model && (aiAny && aiP < 0 ? (<>
+            {safBlocked && <p className="kara-note" role="status">{tx("이 곡은 폴더에서 가져온 곡이라 AI 반주를 쓸 수 없어요. 아래 「가수 목소리」로 목소리를 줄여 보세요.")}</p>}
+            {!safBlocked && ai?.model && (aiAny && aiP < 0 ? (<>
               <div className="kara-row">
                 <span className="kara-k" id="ka">{tx("AI 반주")} <span className="kara-k2">{tx("· 가수 목소리를 AI로 지운 반주")}</span></span>
                 <div className="kara-seg kara-seg2" role="radiogroup" aria-labelledby="ka">

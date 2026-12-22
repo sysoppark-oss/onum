@@ -229,6 +229,8 @@ function ExportSheet({ ed, byId, onClose }: { ed: Edit; byId: Map<string, Track>
   const [res, setRes] = useState<{ where: string; url?: string; file?: string } | null>(null)
   useEffect(() => () => { if (res?.url) URL.revokeObjectURL(res.url) }, [res])
   const parts = ed.parts.map((p) => ({ t: byId.get(p.tid), s: p.s, e: p.e })).filter((p): p is { t: Track; s: number; e: number } => !!p.t)
+  // 설치형 앱에서 「폴더·파일 골라 추가」로 가져온 곡(content://)은 파일 경로가 없어 아직 내보내기를 못 한다
+  const safBlocked = isNative && parts.some((p) => !p.t.path)
   const go = async () => {
     setSt('work'); setF(0)
     try { setRes(await exportEdit(parts, ed.name, setF)); setSt('done') } catch { setSt('fail') }
@@ -237,17 +239,20 @@ function ExportSheet({ ed, byId, onClose }: { ed: Edit; byId: Map<string, Track>
     <Sheet label={tx("음악 파일로 저장")} onClose={st === 'work' ? () => {} : onClose}>
       <div>
         <h2 className="q">{tx("음악 파일로 저장 · ")}{ed.name}</h2>
-        {st === 'ready' && <p className="say">{tx("구간 {0}개를 이어 진짜 음악 파일로 만들어요. 다른 앱에서도 들을 수 있어요.", nf.format(parts.length))}</p>}
+        {st === 'ready' && !safBlocked && <p className="say">{tx("구간 {0}개를 이어 진짜 음악 파일로 만들어요. 다른 앱에서도 들을 수 있어요.", nf.format(parts.length))}</p>}
+        {st === 'ready' && safBlocked && <p className="say" role="status">{tx("이 편집곡에는 폴더에서 가져온 곡이 들어 있어서 지금은 음악 파일로 저장할 수 없어요. 휴대폰 음악 목록에 있는 곡으로 만들어 보세요.")}</p>}
         {st === 'work' && <p className="say" role="status">{tx("만들고 있어요… ")}<span className="num">{Math.round(f * 100)}%</span></p>}
         {st === 'done' && <p className="say" role="status">{isNative ? <>「<b>{res?.where}</b>{tx("」에 저장했어요.")}<br />{tx("음악을 다시 찾으면 목록에 나와요.")}</> : <>{tx("파일을 만들었어요. 아래에서 내려받으세요.")}</>}</p>}
         {st === 'fail' && <p className="say" role="alert">{tx("파일을 만들지 못했어요. 원래 음악 파일이 그대로 있는지 확인하고 다시 해 주세요.")}</p>}
       </div>
       {st === 'work' && <div className="xbar" aria-hidden="true"><b style={{ width: `${Math.round(f * 100)}%` }} /></div>}
-      {st === 'ready' && (
+      {st === 'ready' && !safBlocked && (
         <p className="hint">{isNative ? tx("휴대폰의 「음악/온음」 폴더에 .m4a 파일로 저장돼요.") : tx("WAV 파일로 내려받아요. 1분에 약 10MB예요.")} {tx("원래 음악 파일은 그대로예요. 직접 가진 음원을 개인적으로 들을 때 써 주세요.")}</p>
       )}
       <div className="nb">
-        {st === 'ready' && <><button className="ghost" onClick={onClose}>{tx("그만두기")}</button><button className="go" onClick={go}>{tx("파일 만들기")}</button></>}
+        {st === 'ready' && (safBlocked
+          ? <button className="go" onClick={onClose}>{tx("닫기")}</button>
+          : <><button className="ghost" onClick={onClose}>{tx("그만두기")}</button><button className="go" onClick={go}>{tx("파일 만들기")}</button></>)}
         {st === 'done' && res?.url && <a className="go" href={res.url} download={res.file}>{tx("내려받기")}</a>}
         {(st === 'done' || st === 'fail') && <button className={res?.url ? 'ghost' : 'go'} onClick={onClose}>{tx("닫기")}</button>}
         {st === 'fail' && <button className="ghost" onClick={go}>{tx("다시 하기")}</button>}

@@ -85,7 +85,7 @@ function ViewLyrics({ t, ly, player, isCur, found, onEdit }: { t: Track; ly: Lyr
   }, [focus])
   // 파일 이름은 음악 파일과 같게(다른 음악 앱도 곡 옆 .lrc를 알아본다)
   const fileName = () => {
-    const base = (t.path ? t.path.split('/').pop()! : t.id.split('|')[0]).replace(/\.[^.]+$/, '') || info(t).song
+    const base = (t.path ? t.path.split('/').pop()! : t.saf ? '' : t.id.split('|')[0]).replace(/\.[^.]+$/, '') || info(t).song
     return base + '.lrc'
   }
   const lrcText = () => { const x = info(t); return toLrc(ly, x.song, x.singer || t.artist) }
