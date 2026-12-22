@@ -54,7 +54,10 @@ interface MusicScanPlugin {
   aiSplit(opts: { path: string; id: string; dur: number; title: string; done: string }): Promise<{ files: string[]; ms: number }>
   aiCancel(): Promise<void>
   aiDelete(opts: { id: string }): Promise<void>
+  aiDownloadModel(): Promise<{ ok: boolean; bytes: number; sha256: string; already?: boolean }>
+  aiModelCancel(): Promise<void>
   addListener(event: 'aiProgress', fn: (p: { id: string; f: number }) => void): Promise<PluginListenerHandle>
+  addListener(event: 'aiModelProgress', fn: (p: { f: number; got: number; total: number }) => void): Promise<PluginListenerHandle>
 }
 
 const MusicScan = registerPlugin<MusicScanPlugin>('MusicScan')
@@ -275,5 +278,9 @@ export const nativeAi = {
   cancel: () => MusicScan.aiCancel(),
   remove: (id: string) => MusicScan.aiDelete({ id }),
   onProgress: (fn: (p: { id: string; f: number }) => void) => MusicScan.addListener('aiProgress', fn),
+  /** 가수 목소리 지우기 AI 모델(HTDemucs, 약 98MB)을 내려받는다(사용자 확인 뒤에만 부른다) */
+  downloadModel: () => MusicScan.aiDownloadModel(),
+  cancelModel: () => MusicScan.aiModelCancel(),
+  onModelProgress: (fn: (p: { f: number; got: number; total: number }) => void) => MusicScan.addListener('aiModelProgress', fn),
   src: (file: string) => Capacitor.convertFileSrc(file),
 }

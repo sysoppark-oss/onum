@@ -88,14 +88,17 @@ public class MusicScanPlugin extends Plugin {
     public void load() {
         inst = this;
         NowWidget.update(getContext()); // 위젯 버튼을 「화면에 넘기기」로
-        // 예전 판에서 받아 둔 가사 맞추기 AI 모델(약 160MB)은 이제 쓰지 않으니 지운다
+        // 예전 판에서 받아 둔 가사 맞추기 AI 모델(약 160MB)은 이제 쓰지 않으니 지운다.
+        // 노래연습 모델(htdemucs.onnx)과 내려받는 중인 파일은 남긴다.
         new Thread(() -> {
             java.io.File d = new java.io.File(getContext().getFilesDir(), "ai");
             java.io.File[] fs = d.listFiles();
-            if (fs != null) for (java.io.File f : fs) //noinspection ResultOfMethodCallIgnored
+            if (fs != null) for (java.io.File f : fs) {
+                String n = f.getName();
+                if (n.equals("htdemucs.onnx") || n.equals("htdemucs.onnx.part")) continue;
+                //noinspection ResultOfMethodCallIgnored
                 f.delete();
-            //noinspection ResultOfMethodCallIgnored
-            d.delete();
+            }
         }).start();
         AudioManager am = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
         deviceCallback = new AudioDeviceCallback() {
@@ -665,6 +668,121 @@ public class MusicScanPlugin extends Plugin {
     }
 
     private static final java.util.concurrent.atomic.AtomicBoolean aiRunning = new java.util.concurrent.atomic.AtomicBoolean(false);
+    private static final java.util.concurrent.atomic.AtomicBoolean aiModelDownloading = new java.util.concurrent.atomic.AtomicBoolean(false);
+    private static volatile boolean aiModelCancel = false;
+
+    /**
+     * 가수 목소리 지우기 AI 모델(HTDemucs, 약 98MB)을 처음 쓸 때 내려받는다.
+     * 사용자가 확인 창에서 「받고 시작하기」를 눌러야만 부른다(앱이 알아서 받지 않는다).
+     * 내려받은 파일은 SHA-256 지문이 맞을 때만 저장한다. 진행률은 aiModelProgress 알림·알림줄로 보낸다.
+     */
+    @PluginMethod
+    public void aiDownloadModel(PluginCall call) {
+        if (Splitter.hasModel(getContext())) {
+            JSObject r = new JSObject();
+            r.put("ok", true); r.put("bytes", Splitter.MODEL_BYTES); r.put("sha256", Splitter.MODEL_SHA); r.put("already", true);
+            call.resolve(r);
+            return;
+        }
+        if (!aiModelDownloading.compareAndSet(false, true)) { call.reject("download_busy"); return; }
+        aiModelCancel = false;
+        try { AiService.start(getContext(), "가수 목소리 지우기 AI 모델 내려받는 중"); } catch (Exception ignored) { }
+        new Thread(() -> {
+            java.io.File out = Splitter.modelFile(getContext());
+            java.io.File dir = out.getParentFile();
+            java.io.File part = new java.io.File(dir, "htdemucs.onnx.part");
+            java.net.HttpURLConnection conn = null;
+            String err = null;
+            try {
+                dir.mkdirs();
+                //noinspection ResultOfMethodCallIgnored
+                part.delete();
+                conn = openModelUrl(Splitter.MODEL_URL);
+                long total = conn.getContentLengthLong();
+                java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+                long got = 0, last = 0;
+                try (InputStream is = conn.getInputStream(); OutputStream os = new java.io.FileOutputStream(part)) {
+                    byte[] b = new byte[1 << 16];
+                    int n;
+                    while ((n = is.read(b)) > 0) {
+                        if (aiModelCancel) throw new Exception("cancelled");
+                        os.write(b, 0, n);
+                        md.update(b, 0, n);
+                        got += n;
+                        long now = System.currentTimeMillis();
+                        if (now - last > 300 || (total > 0 && got >= total)) {
+                            last = now;
+                            double f = total > 0 ? Math.min(1, got / (double) total) : 0;
+                            JSObject p = new JSObject();
+                            p.put("f", f); p.put("got", got); p.put("total", total);
+                            notifyListeners("aiModelProgress", p);
+                            try { AiService.progress(getContext(), (int) Math.floor(f * 100)); } catch (Exception ignored) { }
+                        }
+                    }
+                }
+                String sha = hex(md.digest());
+                if (!Splitter.MODEL_SHA.equalsIgnoreCase(sha)) {
+                    //noinspection ResultOfMethodCallIgnored
+                    part.delete();
+                    err = "sha_mismatch";
+                } else if (got != Splitter.MODEL_BYTES) {
+                    //noinspection ResultOfMethodCallIgnored
+                    part.delete();
+                    err = "size_mismatch";
+                } else {
+                    //noinspection ResultOfMethodCallIgnored
+                    if (out.exists()) out.delete();
+                    if (!part.renameTo(out)) throw new Exception("save_failed");
+                    JSObject r = new JSObject();
+                    r.put("ok", true); r.put("bytes", got); r.put("sha256", sha);
+                    call.resolve(r);
+                }
+            } catch (Exception e) {
+                //noinspection ResultOfMethodCallIgnored
+                part.delete();
+                err = "cancelled".equals(e.getMessage()) ? "cancelled" : "download_failed";
+            } finally {
+                if (conn != null) conn.disconnect();
+                aiModelDownloading.set(false);
+                try { AiService.finish(getContext(), null); } catch (Exception ignored) { }
+            }
+            if (err != null) call.reject(err);
+        }).start();
+    }
+
+    /** 모델 내려받기 그만두기 */
+    @PluginMethod
+    public void aiModelCancel(PluginCall call) { aiModelCancel = true; call.resolve(); }
+
+    /** GitHub 릴리스 주소를 따라가며 여는 연결(중간에 다른 주소로 넘겨도 따라간다) */
+    private static java.net.HttpURLConnection openModelUrl(String url) throws Exception {
+        String cur = url;
+        for (int i = 0; i < 6; i++) {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(cur).openConnection();
+            c.setConnectTimeout(20000);
+            c.setReadTimeout(60000);
+            c.setInstanceFollowRedirects(false);
+            c.setRequestProperty("User-Agent", "onum");
+            c.setRequestProperty("Accept", "application/octet-stream");
+            int code = c.getResponseCode();
+            if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                String loc = c.getHeaderField("Location");
+                c.disconnect();
+                if (loc == null) throw new Exception("download_failed");
+                cur = new java.net.URL(new java.net.URL(cur), loc).toString();
+                continue;
+            }
+            if (code != 200) { c.disconnect(); throw new Exception("http_" + code); }
+            return c;
+        }
+        throw new Exception("too_many_redirects");
+    }
+
+    private static String hex(byte[] b) {
+        StringBuilder sb = new StringBuilder(b.length * 2);
+        for (byte x : b) sb.append(String.format("%02x", x & 0xff));
+        return sb.toString();
+    }
 
     /** 노래연습 AI 반주 만들기. 진행은 aiProgress 알림과 알림줄(AiService)로 보낸다 */
     @PluginMethod

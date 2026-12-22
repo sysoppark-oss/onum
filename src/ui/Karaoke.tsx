@@ -8,8 +8,7 @@ import { linesOf, setLyrics, stateAt, synced, useLyrics, findLyrics, type Lyrics
 import { metersOf, setFx, type Vox } from '../lib/monofix'
 import { MicRecorder, karaSet, latency, pitchOf, renderTake, saveKaraSet, saveTake, scoreOf, type Frame, type KaraSet, type Take } from '../lib/karaoke'
 import { audioCtx } from '../lib/monofix'
-import type { Output } from '../lib/native'
-import { isNative } from '../lib/native'
+import { isNative, nativeAi, type Output } from '../lib/native'
 import { load, save } from '../lib/store'
 import { tx } from '../lib/i18n'
 import { Icon, Sheet, VirtualList, info, whoLine } from './common'
@@ -67,6 +66,11 @@ export function KaraokePage({ t, player, output, onClose }: { t: Track; player: 
   // 다른 곡의 반주를 만드는 중이면 그 곡 이름
   const [aiOther, setAiOther] = useState(() => { const j = aiJob(); return j && j.state === 'run' && j.id !== t.id ? j.song : '' })
   const [aiErr, setAiErr] = useState('')
+  // 가수 목소리 지우기 AI 모델(약 98MB) 내려받기: 사용자가 확인 창에서 「받고 시작하기」를 눌러야만 받는다
+  const [askModel, setAskModel] = useState(false)
+  const [dl, setDl] = useState<{ f: number; got: number; total: number } | null>(null)
+  const [dlErr, setDlErr] = useState('')
+  const closeAskModel = useCallback(() => setAskModel(false), [])
   const useAi = !!(s.ai && aiUrl)
   // 「폴더·파일 골라 추가」로 가져온 곡(content://)은 파일 경로가 없어 AI 반주를 쓸 수 없다(안전 안내)
   const safBlocked = isNative && !t.path
@@ -76,6 +80,13 @@ export function KaraokePage({ t, player, output, onClose }: { t: Track; player: 
   const map = useRef({ ctx: 0, pos: 0 }) // 곡 위치 pos가 AudioContext 시각 ctx일 때
   useWake(phase === 'sing' || phase === 'rec' || phase === 'sync' || aiP >= 0)
   useEffect(() => { aiInfo(t).then((r) => { setAi(r); setAiUrls(r.urls) }) }, [t])
+  // AI 모델 내려받기 진행률(앱이 열려 있는 동안)
+  useEffect(() => {
+    if (!isNative) return
+    let alive = true
+    const h = nativeAi.onModelProgress((p) => { if (alive) setDl({ f: p.f, got: p.got, total: p.total }) })
+    return () => { alive = false; h.then((x) => x.remove()).catch(() => {}) }
+  }, [])
   useEffect(() => onAiJob((j) => {
     if (!j) return
     setAiP(jobP(j))
@@ -100,6 +111,25 @@ export function KaraokePage({ t, player, output, onClose }: { t: Track; player: 
       const m = e instanceof Error ? e.message : String(e)
       console.warn('ai split', m)
       if (/busy/.test(m)) setAiErr(tx("다른 곡의 반주를 만드는 중이에요. 끝난 뒤에 해 주세요."))
+    }
+  }
+
+  // AI 모델을 받아 저장한 뒤(지문 확인은 휴대폰 쪽에서 한다) 바로 이 곡의 반주를 만든다
+  const getModelAndMake = async () => {
+    setAskModel(false); setDlErr(''); setDl({ f: 0, got: 0, total: 98552730 })
+    try {
+      await nativeAi.downloadModel()
+      setDl(null)
+      const r = await aiInfo(t)
+      setAi(r); setAiUrls(r.urls)
+      await makeAi()
+    } catch (e) {
+      setDl(null)
+      const m = e instanceof Error ? e.message : String(e)
+      if (/cancelled/.test(m)) setDlErr(tx("AI 모델 받기를 그만두었어요. 나중에 다시 받을 수 있어요."))
+      else if (/busy/.test(m)) setDlErr(tx("AI 모델을 이미 받고 있어요. 다 된 뒤에 다시 해 주세요."))
+      else if (/sha_mismatch|size_mismatch/.test(m)) setDlErr(tx("받은 파일이 우리 AI 모델과 달라서 멈췄어요. 인터넷 연결을 확인하고 다시 받아 주세요."))
+      else setDlErr(tx("AI 모델을 받지 못했어요. Wi-Fi 연결을 확인하고 다시 해 주세요."))
     }
   }
 
@@ -321,6 +351,24 @@ export function KaraokePage({ t, player, output, onClose }: { t: Track; player: 
         {phase !== 'review' && (
           <div className="kara-set">
             {safBlocked && <p className="kara-note" role="status">{tx("이 곡은 폴더에서 가져온 곡이라 AI 반주를 쓸 수 없어요. 아래 「가수 목소리」로 목소리를 줄여 보세요.")}</p>}
+            {!safBlocked && isNative && ai && !ai.model && (dl ? (
+              <div className="kara-ai" role="status">
+                <p className="kara-ai-t">{tx("가수 목소리 지우기 AI 모델 받는 중")} <b className="num">{Math.floor(dl.f * 100)}%</b></p>
+                <div className="kara-bar"><i style={{ transform: `scaleX(${dl.f})` }} /></div>
+                <p className="kara-note num">{dl.total > 0 ? `${(dl.got / 1048576).toFixed(1)} / ${(dl.total / 1048576).toFixed(0)} MB` : `${(dl.got / 1048576).toFixed(1)} MB`}</p>
+                <p className="kara-note">{tx("HTDemucs(메타가 만든 공개 모델), 약 98MB · 한 번 받으면 다시 받지 않아요 · Wi-Fi에서 받으세요.")}</p>
+                <p className="kara-note">{tx("내려받는 동안 다른 메뉴로 가도 돼요. 다 받으면 지문(SHA-256)을 확인하고 반주를 만들어요.")}</p>
+                <button className="textlink" onClick={() => void nativeAi.cancelModel().catch(() => {})}>{tx("그만 받기")}</button>
+                {dlErr && <p className="kara-err" role="alert">{dlErr}</p>}
+              </div>
+            ) : (
+              <div className="kara-ai">
+                <button className="go kara-ai-go" onClick={() => setAskModel(true)} disabled={busy || !!aiOther}><Icon n="mic" s={20} />{tx("AI로 가수 목소리 지우기")}</button>
+                {aiOther && <p className="kara-note" role="status">{tx("「{0}」 반주를 만드는 중이에요. 끝난 뒤에 할 수 있어요.", aiOther)}</p>}
+                <p className="kara-note">{tx("처음 한 번은 가수 목소리 지우기 AI 모델(HTDemucs, 약 98MB)을 Wi-Fi에서 받은 뒤 반주를 만들어요. 노래는 휴대폰 밖으로 나가지 않아요.")}</p>
+                {dlErr && <p className="kara-err" role="alert">{dlErr}</p>}
+              </div>
+            ))}
             {!safBlocked && ai?.model && (aiAny && aiP < 0 ? (<>
               <div className="kara-row">
                 <span className="kara-k" id="ka">{tx("AI 반주")} <span className="kara-k2">{tx("· 가수 목소리를 AI로 지운 반주")}</span></span>
@@ -386,6 +434,25 @@ export function KaraokePage({ t, player, output, onClose }: { t: Track; player: 
       </div>
       {lyEdit && <LyricsPage t={t} player={player} start="edit" onClose={() => setLyEdit(false)} />}
       {help && <KaraHelp onClose={() => { setHelp(false); save('karaHelp', true) }} />}
+      {askModel && (
+        <Sheet label={tx("가수 목소리 지우기 AI 모델")} onClose={closeAskModel}>
+          <div>
+            <h2 className="q">{tx("가수 목소리 지우기 AI 모델")}</h2>
+            <p className="say">{tx("가수 목소리 지우기 AI 모델 — HTDemucs(메타가 만든 공개 모델), 약 98MB, Wi-Fi에서 받으세요.")}</p>
+          </div>
+          <ul className="model-info">
+            <li>{tx("한 번 받으면 다시 받지 않아요.")}</li>
+            <li>{tx("받은 파일이 우리 모델과 맞는지 지문(SHA-256)으로 확인한 뒤 저장해요.")}</li>
+            <li>{tx("노래 파일은 휴대폰 밖으로 나가지 않아요. AI 모델만 GitHub에서 받아요.")}</li>
+          </ul>
+          <p className="hint num spot-p">{tx("받을 파일 지문(SHA-256): ")}e263eca473cd00d7739737b73c27016e37232040643c91150356ed0cd193d46a</p>
+          <p className="hint">{tx("전화 데이터 요금이 걱정되면 Wi-Fi에 연결한 뒤 받아 주세요.")}</p>
+          <div className="nb">
+            <button className="ghost" onClick={closeAskModel}>{tx("나중에")}</button>
+            <button className="go" onClick={() => void getModelAndMake()}>{tx("받고 시작하기")}</button>
+          </div>
+        </Sheet>
+      )}
     </Page>
   )
 }

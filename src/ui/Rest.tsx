@@ -504,7 +504,7 @@ function PrivacyPage({ onClose }: { onClose: () => void }) {
   )
 }
 
-const SHARE_TEXT = getUrl(tx("광고 없는 무료 음악 플레이어 「온음」을 써 보세요.\n휴대폰(안드로이드): https://github.com/sysoppark-oss/onum/releases/download/test-build/onum-test.apk\n컴퓨터: https://sysoppark-oss.github.io/onum/"))
+const SHARE_TEXT = getUrl(tx("광고·회원 가입 없는 「온음」 무료 시험판(베타)을 써 보세요.\n휴대폰(안드로이드): https://github.com/sysoppark-oss/onum/releases/download/test-build/onum-test.apk\n컴퓨터: https://sysoppark-oss.github.io/onum/"))
 
 /** 휴대폰은 공유 창, 컴퓨터는 공유 창이 있으면 쓰고 없으면 글을 복사한다 */
 async function shareApp(): Promise<string> {

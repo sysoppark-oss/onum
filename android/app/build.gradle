@@ -10,17 +10,19 @@ android {
         // GitHub에서 만들 때마다 번호가 올라가 기존 앱 위에 덮어 설치된다
         // 정식 판(스토어)은 ONUM_VERSION_CODE·ONUM_VERSION_NAME으로 번호를 정한다
         versionCode((System.getenv("ONUM_VERSION_CODE") ?: System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger())
-        versionName(System.getenv("ONUM_VERSION_NAME") ?: ("1.0.0-test." + (System.getenv("GITHUB_RUN_NUMBER") ?: "local")))
+        // 판 이름 표기는 앱 안(2.0 유대)과 README에 맞춰 2.0.0-test.N으로 둔다(정식 판 이름은 ONUM_VERSION_NAME으로 정한다)
+        versionName(System.getenv("ONUM_VERSION_NAME") ?: ("2.0.0-test." + (System.getenv("GITHUB_RUN_NUMBER") ?: "local")))
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-        // 노래방 AI(ONNX Runtime)의 기계어 부분: 휴대폰(arm)과 에뮬레이터(x86_64)만
-        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
+        // 노래방 AI(ONNX Runtime)의 기계어 부분: 휴대폰(arm)만. 에뮬레이터 전용 x86_64(21.9MB)는 빼서 APK를 줄인다
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
-    // 노래방 AI 모델은 압축하지 않고 넣는다(크기를 그대로 읽어 한 번만 꺼내 둔다)
+    // 노래방 AI 모델(98.55MB)은 앱에 싣지 않고 처음 쓸 때 내려받는다(설치 파일을 작게: 약 47MB).
+    // PC 개발 빌드에서 assets에 모델을 직접 넣는 경우를 위해 압축은 그대로 둔다.
     androidResources { noCompress += ['onnx'] }
     signingConfigs {
         // 시험판 열쇠: 저장소에 두지 않는다(2026-11-25부터 비공개). GitHub Secrets(ONUM_TEST_*)에서 꺼내 파일로 만든 뒤 넘긴다.

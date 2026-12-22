@@ -622,6 +622,7 @@ label.pick:focus-within { outline: 0.1875rem solid var(--now); outline-offset: 2
 .spot { margin-top: 0.875rem; padding: 0.75rem 0.875rem; border: 1px solid var(--line); border-radius: 0.75rem; display: flex; align-items: center; gap: 0.625rem; }
 .spot-l { font-size: 0.8125rem; font-weight: 700; color: var(--ink2); flex-shrink: 0; }
 .spot-p { flex: 1; min-width: 0; font-size: 0.8125rem; line-height: 1.45; word-break: break-all; color: var(--ink); }
+.model-info { list-style: disc; padding-left: 1.25rem; margin: 0.5rem 0; display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.875rem; line-height: 1.5; color: var(--ink2); }
 .chips4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(3.5rem, 1fr)); gap: 0.375rem; }
 .chips4 button { min-height: 3.25rem; border-radius: 1rem; background: var(--sf); font-size: 1rem; font-weight: 700; text-align: center; }
 .chips4 button.on { background: var(--ink); color: var(--on-ink); font-weight: 800; }

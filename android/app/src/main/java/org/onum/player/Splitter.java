@@ -28,6 +28,10 @@ import ai.onnxruntime.OrtSession;
  */
 class Splitter {
     static final String ASSET = "models/htdemucs.onnx";
+    /** 앱에 싣지 않고 처음 쓸 때 내려받는 AI 모델(HTDemucs, 메타가 만든 공개 모델, MIT). 지문은 tools/ai/model.json과 같다 */
+    static final String MODEL_URL = "https://github.com/sysoppark-oss/onum/releases/download/ai-model/htdemucs.onnx";
+    static final long MODEL_BYTES = 98552730L;
+    static final String MODEL_SHA = "e263eca473cd00d7739737b73c27016e37232040643c91150356ed0cd193d46a";
     static final int SR = 44100, N = 343980, OV = N / 4, STRIDE = N - OV, VOCALS = 3;
     static volatile boolean cancel = false;
     /** 단계별로 남길 가수 목소리 크기: 0 다 지우기, 1 조금 남기기, 2 많이 남기기 */
@@ -35,22 +39,29 @@ class Splitter {
 
     interface Progress { void on(double f); }
 
-    /** 앱 안에 모델이 들어 있는지(PC 개발 빌드 등에는 없을 수 있다) */
+    /** 내려받은 모델이 놓이는 자리: filesDir/ai/htdemucs.onnx */
+    static File modelFile(Context ctx) {
+        return new File(new File(ctx.getFilesDir(), "ai"), "htdemucs.onnx");
+    }
+
+    /** 모델이 있는지: 내려받은 파일(filesDir) 또는 이전 판처럼 앱 안(assets)에 들어 있는 모델(PC 개발 빌드 등) */
     static boolean hasModel(Context ctx) {
+        File f = modelFile(ctx);
+        if (f.exists() && f.length() == MODEL_BYTES) return true;
         try (AssetFileDescriptor fd = ctx.getAssets().openFd(ASSET)) { return fd.getLength() > 1_000_000; }
         catch (Exception e) { return false; }
     }
 
-    /** 모델을 앱 파일 자리로 한 번 꺼내 둔다(ONNX Runtime은 파일 경로로 여는 게 메모리를 덜 쓴다) */
+    /** 모델 파일을 연다(ONNX Runtime은 파일 경로로 여는 게 메모리를 덜 쓴다). 내려받은 파일이 없으면 앱 안의 모델을 꺼내 쓴다 */
     private static File model(Context ctx) throws Exception {
+        File dl = modelFile(ctx);
+        if (dl.exists() && dl.length() == MODEL_BYTES) return dl;
         long len;
         try (AssetFileDescriptor fd = ctx.getAssets().openFd(ASSET)) { len = fd.getLength(); }
         File dir = new File(ctx.getFilesDir(), "ai");
         dir.mkdirs();
         File f = new File(dir, "htdemucs-" + len + ".onnx");
         if (f.exists() && f.length() == len) return f;
-        File[] old = dir.listFiles();
-        if (old != null) for (File o : old) if (o.getName().endsWith(".onnx")) o.delete();
         File tmp = new File(dir, "model.part");
         try (InputStream in = ctx.getAssets().open(ASSET); OutputStream out = new FileOutputStream(tmp)) {
             byte[] b = new byte[1 << 16];
