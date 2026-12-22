@@ -2,8 +2,8 @@
 import { rt } from './rich'
 import { useEffect, useMemo, useState } from 'react'
 import { folderKey, scanFiles, type ScanResult, type Track } from '../lib/library'
-import { isNative, pickFilesOnDevice, pickFolderOnDevice, scanDevice } from '../lib/native'
-import { addPicked, loadPicked, pickedToTrack } from '../lib/picked'
+import { isNative, onPickProgress, pickFilesOnDevice, pickFolderOnDevice, scanDevice } from '../lib/native'
+import { addPicked, loadPicked, pickedKey, pickedToTrack } from '../lib/picked'
 import { load, save } from '../lib/store'
 import { NAME } from '../lib/verses'
 import { shown, useKjv } from '../lib/kjv'
@@ -56,20 +56,38 @@ export function FolderList({ tracks, hidden, onToggle }: { tracks: Track[]; hidd
   )
 }
 
-/** 지금까지 「폴더·파일 골라 추가」로 가져온 곡을 스캔 결과에 합친다 */
+/** 지금까지 「폴더·파일 골라 추가」로 가져온 곡을 스캔 결과에 합친다.
+ *  스캔한 곡과 이름·크기가 같은 곡("이름|크기")은 한 번만 남긴다. */
 function withPicked(r: ScanResult): ScanResult {
-  const ps = loadPicked().map(pickedToTrack)
+  const ps = loadPicked()
   if (!ps.length) return r
   const have = new Set(r.tracks.map((t) => t.id))
-  const extra = ps.filter((t) => !have.has(t.id))
+  const seen = new Set<string>()
+  const extra: Track[] = []
+  for (const p of ps) {
+    const key = pickedKey(p)
+    if (have.has(key) || seen.has(key)) continue
+    seen.add(key)
+    extra.push(pickedToTrack(p))
+  }
   if (!extra.length) return r
   return { ...r, tracks: [...r.tracks, ...extra].sort((a, b) => a.title.localeCompare(b.title, 'ko')) }
 }
 
-const pickedOnly = (): ScanResult => ({ tracks: loadPicked().map(pickedToTrack), skippedShort: 0, skippedFolder: 0 })
+function pickedOnly(): ScanResult {
+  const seen = new Set<string>()
+  const tracks: Track[] = []
+  for (const p of loadPicked()) {
+    const key = pickedKey(p)
+    if (seen.has(key)) continue
+    seen.add(key)
+    tracks.push(pickedToTrack(p))
+  }
+  return { tracks, skippedShort: 0, skippedFolder: 0 }
+}
 
 export function FirstScreen({ onDone }: { onDone: (r: ScanResult, hidden: string[]) => void }) {
-  const [busy, setBusy] = useState<{ done: number; total: number } | null>(null)
+  const [busy, setBusy] = useState<{ done: number; total: number; found?: number } | null>(null)
   const [error, setError] = useState('')
   const [found, setFound] = useState<ScanResult | null>(null)
   const church = useChurch()
@@ -99,26 +117,52 @@ export function FirstScreen({ onDone }: { onDone: (r: ScanResult, hidden: string
   // 설치형 앱: 휴대폰의 「폴더 고르기」·「파일 고르기」 창으로 곡을 가져온다
   async function importFromPicker(kind: 'folder' | 'files') {
     setError('')
-    setBusy({ done: 0, total: 0 })
+    setBusy({ done: 0, total: 0, found: kind === 'folder' ? 0 : undefined })
+    const offProgress = kind === 'folder'
+      ? onPickProgress((p) => setBusy((b) => (b ? { ...b, found: p.found } : b)))
+      : () => {}
     try {
       const r = kind === 'folder' ? await pickFolderOnDevice() : await pickFilesOnDevice()
       setBusy(null)
       if (r.cancelled) return
+      if (r.tooMany) {
+        setError(tx("파일은 한 번에 50곡까지 가져올 수 있어요. 곡이 많으면 폴더에서 곡 가져오기를 써 주세요."))
+        return
+      }
       if (!r.tracks.length) {
+        addPicked([], r.tree) // 고른 폴더에 곡이 없으면 폴더 권한을 내려놓는다
         setError(tx("고른 곳에 30초가 넘는 소리 파일이 없어요."))
         return
       }
-      addPicked(r.tracks)
-      setFound((old) => {
-        const base = old ?? { tracks: [] as Track[], skippedShort: 0, skippedFolder: 0 }
-        const m = new Map(base.tracks.map((t) => [t.id, t]))
-        for (const p of r.tracks) { const t = pickedToTrack(p); m.set(t.id, t) }
-        return { ...base, tracks: [...m.values()].sort((a, b) => a.title.localeCompare(b.title, 'ko')) }
-      })
-      if ('truncated' in r && r.truncated) setError(tx("곡이 너무 많아 처음 2000곡만 가져왔어요."))
+      // 이미 휴대폰에서 찾은 곡(이름|크기)은 또 담지 않는다
+      const have = new Set((found?.tracks ?? []).filter((t) => !t.saf).map((t) => t.id))
+      const incoming = r.tracks.filter((p) => !have.has(pickedKey(p)))
+      const skipped = r.tracks.length - incoming.length
+      addPicked(incoming, r.tree)
+      if (incoming.length) {
+        setFound((old) => {
+          const base = old ?? { tracks: [] as Track[], skippedShort: 0, skippedFolder: 0 }
+          const m = new Map(base.tracks.map((t) => [t.id, t]))
+          const seen = new Set(base.tracks.filter((t) => !t.saf).map((t) => t.id))
+          for (const p of incoming) {
+            const key = pickedKey(p)
+            if (seen.has(key)) continue
+            seen.add(key)
+            const t = pickedToTrack(p)
+            m.set(t.id, t)
+          }
+          return { ...base, tracks: [...m.values()].sort((a, b) => a.title.localeCompare(b.title, 'ko')) }
+        })
+      }
+      const notes: string[] = []
+      if (skipped > 0) notes.push(tx("이미 있는 곡 {0}곡은 건너뜀", nf.format(skipped)))
+      if (r.truncated) notes.push(tx("곡이 너무 많아 처음 2000곡만 가져왔어요."))
+      if (notes.length) setError(notes.join(' · '))
     } catch (e) {
       setBusy(null)
       setError(String(e).includes('no_picker') ? tx("이 휴대폰에서는 폴더 고르기 창을 열지 못했어요.") : tx("폴더에서 곡을 가져오지 못했어요. 다시 해 보세요."))
+    } finally {
+      offProgress()
     }
   }
 
@@ -180,8 +224,10 @@ export function FirstScreen({ onDone }: { onDone: (r: ScanResult, hidden: string
       <div className="page first" role="status">
         <Mark />
         <div className="found-big">
-          <p className="fb-t">{busy.total ? tx("음악을 정리하고 있어요") : isNative ? tx("휴대폰에서 음악을 찾고 있어요") : tx("음악을 읽고 있어요")}</p>
-          {busy.total > 0 && <p className="fb-s num">{nf.format(busy.done)} / {nf.format(busy.total)}</p>}
+          <p className="fb-t">{busy.found != null ? tx("고른 폴더에서 음악을 찾고 있어요") : busy.total ? tx("음악을 정리하고 있어요") : isNative ? tx("휴대폰에서 음악을 찾고 있어요") : tx("음악을 읽고 있어요")}</p>
+          {busy.found != null
+            ? <p className="fb-s num">{tx("{0}곡 찾는 중", nf.format(busy.found))}</p>
+            : busy.total > 0 && <p className="fb-s num">{nf.format(busy.done)} / {nf.format(busy.total)}</p>}
           <div className="prog"><span style={{ width: busy.total ? `${(busy.done / busy.total) * 100}%` : '30%' }} className={busy.total ? '' : 'indet'} /></div>
         </div>
       </div>

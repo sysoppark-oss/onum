@@ -28,7 +28,7 @@ import { FirstScreen } from './ui/First'
 import { ManagePage } from './ui/Manage'
 import { rescan, setRescanner } from './lib/rescan'
 import { applyRename, useRenames } from './lib/renames'
-import { pickedToTrack, usePicked } from './lib/picked'
+import { pickedKey, pickedToTrack, usePicked } from './lib/picked'
 import { EasyScreen } from './ui/Easy'
 import { BatteryPage, useBattery } from './ui/Battery'
 import { VerseStrip, type VerseSpeed } from './ui/VerseStrip'
@@ -89,9 +89,21 @@ export default function App() {
     const off = onLibraryChanged(() => { rescan(true) })
     return () => { setRescanner(null); clearTimeout(again); off(); h.then((x) => x.remove()) }
   }, [!!raw]) // eslint-disable-line react-hooks/exhaustive-deps
-  // 「폴더·파일 골라 추가」로 가져온 곡(설치형 앱)은 스캔 목록에 합친다
+  // 「폴더·파일 골라 추가」로 가져온 곡(설치형 앱)은 스캔 목록에 합친다.
+  // 스캔한 곡과 이름·크기가 같은 곡("이름|크기")은 한 번만 보여 준다(폴더 고르기 창이 Music에서 열린다)
   const picked = usePicked()
-  const pickedTracks = useMemo(() => picked.map(pickedToTrack), [picked])
+  const scannedIds = useMemo(() => new Set((raw?.tracks ?? []).filter((t) => !t.saf).map((t) => t.id)), [raw])
+  const pickedTracks = useMemo(() => {
+    const seen = new Set<string>()
+    const out: Track[] = []
+    for (const p of picked) {
+      const key = pickedKey(p)
+      if (scannedIds.has(key) || seen.has(key)) continue
+      seen.add(key)
+      out.push(pickedToTrack(p))
+    }
+    return out
+  }, [picked, scannedIds])
   const allTracks = useMemo(() => [...(raw?.tracks.filter((t) => !t.saf) ?? []), ...pickedTracks], [raw, pickedTracks])
   const scan = useMemo<ScanResult | null>(() => {
     if (!raw) return null

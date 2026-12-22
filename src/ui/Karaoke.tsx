@@ -129,6 +129,7 @@ export function KaraokePage({ t, player, output, onClose }: { t: Track; player: 
       if (/cancelled/.test(m)) setDlErr(tx("AI 모델 받기를 그만두었어요. 나중에 다시 받을 수 있어요."))
       else if (/busy/.test(m)) setDlErr(tx("AI 모델을 이미 받고 있어요. 다 된 뒤에 다시 해 주세요."))
       else if (/sha_mismatch|size_mismatch/.test(m)) setDlErr(tx("받은 파일이 우리 AI 모델과 달라서 멈췄어요. 인터넷 연결을 확인하고 다시 받아 주세요."))
+      else if (/no_space/.test(m)) setDlErr(tx("저장 공간이 모자라요. 휴대폰 저장 공간을 조금 비우고 다시 해 주세요."))
       else setDlErr(tx("AI 모델을 받지 못했어요. Wi-Fi 연결을 확인하고 다시 해 주세요."))
     }
   }

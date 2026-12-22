@@ -338,6 +338,8 @@ public class MusicScanPlugin extends Plugin {
        가져온 곡의 정보는 화면(JS)이 onum.picked에 저장하고, 재생은 content:// 주소로 한다. */
 
     private static final int MAX_PICK = 2000;
+    /** 파일 고르기로 한 번에 가져올 수 있는 수. 파일마다 영구 권한을 받아 안드로이드 권한 한도(128/512개)를 넘기 쉬워 막는다 */
+    private static final int MAX_PICK_FILES = 50;
 
     /** 「폴더 고르기」 창을 연다 */
     @PluginMethod
@@ -382,7 +384,9 @@ public class MusicScanPlugin extends Plugin {
         }
         try {
             getContext().getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        } catch (Exception ignored) { }
+        } catch (Exception e) {
+            android.util.Log.w("OnumScan", "폴더 권한 유지 실패", e);
+        }
         final int minMs = call.getInt("minMs", 30000);
         new Thread(() -> {
             try {
@@ -416,6 +420,13 @@ public class MusicScanPlugin extends Plugin {
         JSArray out = new JSArray();
         ret.put("tracks", out);
         if (uris.isEmpty()) { ret.put("cancelled", true); call.resolve(ret); return; }
+        if (uris.size() > MAX_PICK_FILES) {
+            // 권한을 하나도 받지 않고 돌려보낸다(많이 고르면 폴더로 가져오라고 안내)
+            ret.put("tooMany", true);
+            ret.put("cancelled", false);
+            call.resolve(ret);
+            return;
+        }
         final int minMs = call.getInt("minMs", 30000);
         new Thread(() -> {
             ContentResolver cr = getContext().getContentResolver();
@@ -457,7 +468,10 @@ public class MusicScanPlugin extends Plugin {
         if (rootName == null || rootName.isEmpty()) rootName = "폴더";
         JSArray out = new JSArray();
         int[] count = { 0 };
-        walkTree(cr, tree, rootId, rootName, "", 0, minMs, out, count);
+        long[] lastNotify = { 0 };
+        notifyPickProgress(0, lastNotify, true);
+        walkTree(cr, tree, rootId, rootName, "", 0, minMs, out, count, lastNotify);
+        notifyPickProgress(count[0], lastNotify, true);
         JSObject r = new JSObject();
         r.put("name", rootName);
         r.put("tracks", out);
@@ -465,7 +479,17 @@ public class MusicScanPlugin extends Plugin {
         return r;
     }
 
-    private void walkTree(ContentResolver cr, Uri tree, String parentId, String rootName, String rel, int depth, int minMs, JSArray out, int[] count) {
+    /** 「○곡 찾는 중」 표시용: 큰 폴더를 훑는 동안 지금까지 찾은 곡 수를 화면에 보낸다 */
+    private void notifyPickProgress(int found, long[] last, boolean force) {
+        long now = System.currentTimeMillis();
+        if (!force && now - last[0] < 250) return;
+        last[0] = now;
+        JSObject o = new JSObject();
+        o.put("found", found);
+        notifyListeners("pickProgress", o);
+    }
+
+    private void walkTree(ContentResolver cr, Uri tree, String parentId, String rootName, String rel, int depth, int minMs, JSArray out, int[] count, long[] lastNotify) {
         if (count[0] >= MAX_PICK || depth > 8) return;
         Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId);
         String[] cols = {
@@ -478,6 +502,7 @@ public class MusicScanPlugin extends Plugin {
         try (Cursor c = cr.query(children, cols, null, null, null)) {
             if (c == null) return;
             while (c.moveToNext() && count[0] < MAX_PICK) {
+                notifyPickProgress(count[0], lastNotify, false);
                 String docId = c.getString(0);
                 String name = c.getString(1);
                 String mime = c.getString(2);
@@ -490,15 +515,18 @@ public class MusicScanPlugin extends Plugin {
                     String[] seg = folderPath.split("/");
                     String folder = seg.length > 0 ? seg[seg.length - 1] : "";
                     String display = name == null || name.isEmpty() ? "music" : name;
+                    // 파일마다 태그를 읽느라 오래 걸릴 수 있다: 새 곡을 찾을 때마다 수를 알린다
                     JSObject o = pickedTrack(cr, DocumentsContract.buildDocumentUriUsingTree(tree, docId), display, size, folderPath, folder, minMs);
-                    if (o != null) { out.put(o); count[0]++; }
+                    if (o != null) { out.put(o); count[0]++; notifyPickProgress(count[0], lastNotify, false); }
                 }
             }
-        } catch (Exception ignored) { }
+        } catch (Exception e) {
+            android.util.Log.w("OnumScan", "walkTree 폴더 읽기 실패: " + rel, e);
+        }
         for (String[] d : dirs) {
             if (count[0] >= MAX_PICK) return;
             String sub = rel.isEmpty() ? d[1] : rel + "/" + d[1];
-            walkTree(cr, tree, d[0], rootName, sub, depth + 1, minMs, out, count);
+            walkTree(cr, tree, d[0], rootName, sub, depth + 1, minMs, out, count, lastNotify);
         }
     }
 
@@ -514,7 +542,9 @@ public class MusicScanPlugin extends Plugin {
     private String docName(ContentResolver cr, Uri docUri) {
         try (Cursor c = cr.query(docUri, new String[]{ DocumentsContract.Document.COLUMN_DISPLAY_NAME }, null, null, null)) {
             if (c != null && c.moveToFirst()) return c.getString(0);
-        } catch (Exception ignored) { }
+        } catch (Exception e) {
+            android.util.Log.w("OnumScan", "docName 읽기 실패", e);
+        }
         return null;
     }
 
@@ -682,6 +712,13 @@ public class MusicScanPlugin extends Plugin {
             JSObject r = new JSObject();
             r.put("ok", true); r.put("bytes", Splitter.MODEL_BYTES); r.put("sha256", Splitter.MODEL_SHA); r.put("already", true);
             call.resolve(r);
+            return;
+        }
+        // 내려받을 만큼 저장 공간이 남았는지(모델 98.55MB + 임시 파일 여유 8MB)
+        java.io.File filesDir = getContext().getFilesDir();
+        long freeBytes = filesDir == null ? 0 : filesDir.getUsableSpace();
+        if (freeBytes > 0 && freeBytes < Splitter.MODEL_BYTES + 8L * 1024 * 1024) {
+            call.reject("no_space");
             return;
         }
         if (!aiModelDownloading.compareAndSet(false, true)) { call.reject("download_busy"); return; }
