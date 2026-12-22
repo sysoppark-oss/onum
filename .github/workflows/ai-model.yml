@@ -27,5 +27,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view ai-model >/dev/null 2>&1 || gh release create ai-model --title "노래방 AI 모델" --notes "온음 노래방의 AI 목소리 분리 모델. Meta HTDemucs(MIT) 공식 가중치를 ONNX로 바꾼 것. 앱 빌드에 들어가며, 따로 받을 필요는 없어요." --latest=false
+          gh release view ai-model >/dev/null 2>&1 || gh release create ai-model --title "노래방 AI 모델" --notes "온음 노래방의 AI 목소리 분리 모델. Meta HTDemucs(MIT) 공식 가중치를 ONNX로 바꾼 것. 온음 앱은 이 모델을 앱에 싣지 않고, 사용자가 노래연습에서 「AI로 가수 목소리 지우기」를 처음 누를 때(확인 뒤에만) 여기서 내려받아 SHA-256 지문을 확인한 뒤 기기에 저장합니다." --latest=false
           gh release upload ai-model out/htdemucs.onnx out/model.json --clobber

@@ -60,10 +60,10 @@ jobs:
           echo "WEB_SUM=$(sha256sum web.zip | cut -d' ' -f1)" >> $GITHUB_ENV
           npx cap sync android
 
-      - name: 노래방 AI 모델 넣기(지문 확인)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: sh tools/ai/fetch-model.sh android/app/src/main/assets/models/htdemucs.onnx
+      # 노래방 AI 모델(98.55MB)은 APK에 넣지 않는다: 앱이 처음 쓸 때(사용자가 확인한 뒤에만) 「ai-model」 릴리스에서 내려받아 지문을 확인한다.
+      # (빌드 전에 예전 판 모델이 남아 있어도 들어가지 않게 여기서 지운다)
+      - name: 노래방 AI 모델은 APK에 넣지 않는다
+        run: rm -rf android/app/src/main/assets/models
 
       # 비밀번호는 이 단계 안에서만 쓴다(다음 단계의 환경 변수에 남기지 않는다). 열쇠 파일은 단계가 끝나면 지운다.
       - name: APK 만들기와 업데이트 안내 서명(값은 찍지 않는다)
@@ -86,7 +86,10 @@ jobs:
           # 시험판은 org.onum.player.test여야 한다(스토어 판 자리를 시험 열쇠로 덮을 수 없게)
           AAPT=$(ls $ANDROID_HOME/build-tools/*/aapt | tail -1)
           $AAPT dump badging onum-test.apk | grep -E "^package|application-label:" || true
-          unzip -l onum-test.apk | grep -q "assets/models/htdemucs.onnx" || { echo "::error::노래방 AI 모델이 APK에 없어요"; exit 1; }
+          ls -lh onum-test.apk
+          # 경량 APK 확인: AI 모델(98.55MB)은 빠지고, 에뮬레이터 전용 x86_64 라이브러리도 없어야 한다
+          if unzip -l onum-test.apk | grep -q "assets/models/htdemucs.onnx"; then echo "::error::노래방 AI 모델이 APK에 들어 있어요. 처음 쓸 때 내려받게 빼 주세요"; exit 1; fi
+          if unzip -l onum-test.apk | grep -q "lib/x86_64/"; then echo "::error::x86_64 라이브러리가 APK에 들어 있어요"; exit 1; fi
           $AAPT dump badging onum-test.apk | grep -q "^package: name='org.onum.player.test' " || { echo "::error::시험판 패키지 이름이 org.onum.player.test가 아니에요"; exit 1; }
           SIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner | tail -1)
           $SIGNER verify --print-certs onum-test.apk | grep -E "SHA-256" || true
@@ -131,13 +134,23 @@ jobs:
           now=$(echo "$rel" | jq '[.assets[]? | select(.name=="onum-test.apk") | .download_count] | add // 0')
           base=$(echo "$rel" | jq -r '.body // ""' | sed -n 's/.*<!--onum \(.*\)-->.*/\1/p' | jq '.dl // 0' 2>/dev/null || echo 0)
           info=$(jq -c --argjson dl "$(( ${base:-0} + ${now:-0} ))" '. + {dl:$dl}' update.json)
+          mb=$(awk "BEGIN{printf \"%.0f\", $(stat -c%s onum-test.apk)/1048576}")
           cat > body.md <<EOF
           시험판 ${{ github.run_number }}번 · ${{ github.sha }}
-          휴대폰에서 onum-test.apk를 눌러 내려받아 설치하세요.
+          온음은 광고·회원 가입·계정이 없는 무료 시험판(베타) 음악 플레이어예요. 써 보시고 불편한 점을 알려 주시면 고쳐 가요.
+
+          ■ 휴대폰(안드로이드) 설치 4단계
+          ① 크롬에서 이 페이지를 엽니다. (페이스북·카카오톡 안에서 열었다면 오른쪽 위 ⋮ → 「브라우저에서 열기」)
+          ② 아래 onum-test.apk를 누릅니다.
+          ③ 「이 출처의 앱을 설치하도록 허용할까요?」가 뜨면 「허용」을 누릅니다.
+          ④ Play 프로텍트 경고가 뜨면 「자세히」 → 「무시하고 설치」를 누릅니다.
+
+          · 내려받기 크기: 약 ${mb}MB (Wi-Fi에서 받으세요). 노래연습의 「AI로 가수 목소리 지우기」는 처음 쓸 때 AI 모델(HTDemucs, 약 98MB)을 따로 내려받아요(원하는 분만).
           · 시험판은 「온음 시험판」(org.onum.player.test)이에요. 스토어 판 「온음」(org.onum.player)과 따로 깔려요.
           · 이 공식 페이지(github.com/sysoppark-oss/onum)에서 받은 것만 설치하세요.
           · 2026-11-25에 시험판 서명 열쇠를 비공개로 바꿨어요. 그 전에 깐 「온음 시험판」은 업데이트가 안 되니, 지우고 이 판을 다시 깔아 주세요.
           · 옛 시험판(2026-11-24 전, 이름이 그냥 「온음」)을 쓰셨다면 그 앱을 지우고 이 시험판이나 스토어 판을 깔아 주세요. 목록·설정은 넘어오지 않아요.
+          · 음악 파일과 듣는 기록은 휴대폰 밖으로 나가지 않아요. 광고·회원 가입·계정이 없어요.
           <!--onum $info-->
           EOF
           sed -i 's/^          //' body.md
