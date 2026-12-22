@@ -4,7 +4,7 @@ import { setFlag } from '../lib/flag'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Track } from '../lib/library'
 import { LEVELS, PRACTICE_RATES, RATES, TIMES, XFADES, type Goodnight, type Player, type Repeat } from '../lib/usePlayer'
-import { fmt } from '../lib/library'
+import { fmt, folderKey } from '../lib/library'
 import { ShapeBar } from './Now'
 import { TAGS, tagName, type Playlists, type Tag } from '../lib/playlists'
 import { matches } from '../lib/hangul'
@@ -362,11 +362,14 @@ export function QueuePage({ player, tracks, lists, onClose }: { player: Player; 
   )
 }
 
-/** 곡을 찾아 담는 창. 여러 곡을 골라 한 번에 담을 수 있고, single이면 행을 누를 때 바로 하나만 담는다 */
+/** 곡을 찾아 담는 창. 여러 곡을 골라 한 번에 담을 수 있고, single이면 행을 누를 때 바로 하나만 담는다.
+ *  「곡으로 보기」는 휴대폰의 모든 곡을, 「폴더로 보기」는 폴더를 골라 그 안의 곡을 보여 준다. */
 export function AddSongs({ tracks, has, onAdd, onClose, single }: { tracks: Track[]; has: (id: string) => boolean; onAdd: (t: Track) => void; onClose: () => void; single?: boolean }) {
   const [q, setQ] = useState('')
   const [, bump] = useState(0)
   const [picked, setPicked] = useState<string[]>([])
+  const [view, setView] = useState<'songs' | 'folder'>('songs')
+  const [openKey, setOpenKey] = useState<string | null>(null)
   const byId = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks])
   const pick = (id: string) => setPicked((old) => (old.includes(id) ? old.filter((x) => x !== id) : [...old, id]))
   // 휴대폰에 새로 받은 곡이 있으면 열 때 바로 찾아 온다(폴더부터 다시 살펴보게 하고, 4초 스로틀도 건너뛴다)
@@ -388,16 +391,89 @@ export function AddSongs({ tracks, has, onAdd, onClose, single }: { tracks: Trac
     if (q || !fresh.size) return f
     return [...f.filter((t) => fresh.has(t.id)).sort((a, b) => b.added - a.added), ...f.filter((t) => !fresh.has(t.id))]
   }, [tracks, q, fresh])
+  // 폴더: folderKey(상대 경로, 없으면 끝 폴더 이름)로 가르고 곡 수 많은 순 → 이름순
+  const folders = useMemo(() => {
+    const m = new Map<string, { key: string; name: string; path: string; tracks: Track[] }>()
+    for (const t of tracks) {
+      const key = folderKey(t)
+      const e = m.get(key)
+      if (e) e.tracks.push(t)
+      else m.set(key, { key, name: t.folder || tx("이름 없는 폴더"), path: t.folderPath || '', tracks: [t] })
+    }
+    return [...m.values()].sort((a, b) => b.tracks.length - a.tracks.length || a.name.localeCompare(b.name, 'ko'))
+  }, [tracks])
+  // 곡으로 찾기: 제목·부른 사람·원곡·파일 제목(폴더로 보기에서는 폴더 안에서만)
+  const hitSong = useCallback((t: Track) => {
+    if (!q) return true
+    const x = info(t)
+    return matches(x.song, q) || matches(x.singer, q) || matches(x.original, q) || matches(t.title, q)
+  }, [q])
+  // 폴더로 보기에서 찾는 글자: 이름·경로가 맞는 폴더, 또는 안에 맞는 곡이 있는 폴더를 보여 준다
+  const foldersShown = useMemo(() => {
+    if (!q) return folders.map((f) => ({ ...f, hits: f.tracks.length, nameHit: false }))
+    const out: { key: string; name: string; path: string; tracks: Track[]; hits: number; nameHit: boolean }[] = []
+    for (const f of folders) {
+      if (matches(f.name, q) || matches(f.path, q)) { out.push({ ...f, hits: f.tracks.length, nameHit: true }); continue }
+      const hits = f.tracks.filter(hitSong).length
+      if (hits > 0) out.push({ ...f, hits, nameHit: false })
+    }
+    return out
+  }, [folders, q, hitSong])
+  const open = view === 'folder' && openKey ? folders.find((f) => f.key === openKey) ?? null : null
+  const inFolder = useMemo(() => (open ? open.tracks.filter(hitSong) : []), [open, hitSong])
+  const remain = open ? inFolder.filter((t) => !has(t.id)) : []
+  const allIn = open ? open.tracks.every((t) => has(t.id)) : false
+
+  const songRow = (t: Track) => {
+    const x = info(t)
+    const got = has(t.id)
+    if (single) {
+      return (
+        <li key={t.id}>
+          <button className="lrow" disabled={got} onClick={() => { onAdd(t); bump((n) => n + 1) }}>
+            <span className="x"><span className="x1">{!q && fresh.has(t.id) && <b className="newb">{tx("새 곡")}</b>}{x.song}</span><span className="x2">{whoLine(x) || ' '}</span></span>
+            <span className={'tag' + (got ? ' got' : '')}>{got ? tx("담김") : tx("담기")}</span>
+          </button>
+        </li>
+      )
+    }
+    const at = picked.indexOf(t.id)
+    const on = got || at >= 0
+    return (
+      <li key={t.id} className={at >= 0 ? 'on' : undefined}>
+        <button className="lrow" disabled={got} aria-pressed={at >= 0} onClick={() => pick(t.id)}>
+          <span className="x"><span className="x1">{!q && fresh.has(t.id) && <b className="newb">{tx("새 곡")}</b>}{x.song}</span><span className="x2">{whoLine(x) || ' '}</span></span>
+          <span className={'tag' + (on ? ' got' : '')}>{got ? tx("담김") : at >= 0 ? tx("고름 {0}", at + 1) : tx("담기")}</span>
+        </button>
+      </li>
+    )
+  }
+
+  const addFolder = () => {
+    const ids = new Set<string>()
+    for (const t of inFolder) if (!has(t.id)) { onAdd(t); ids.add(t.id) }
+    if (!ids.size) return
+    setPicked((old) => old.filter((id) => !ids.has(id)))
+    bump((n) => n + 1)
+  }
+
   return (
     <Sheet label={tx("곡 추가")} onClose={onClose} tall>
       <div className="sh-row">
         <h2 className="q">{tx("곡 추가")}</h2>
         <button className="pillbtn" onClick={onClose}>{tx("다 담았어요")}</button>
       </div>
+      <div className="seg2" role="group" aria-label={tx("보기 방식")}>
+        <button className={view === 'songs' ? 'on' : undefined} aria-pressed={view === 'songs'} onClick={() => setView('songs')}>{tx("곡으로 보기")}</button>
+        <button className={view === 'folder' ? 'on' : undefined} aria-pressed={view === 'folder'} onClick={() => setView('folder')}>{tx("폴더로 보기")}</button>
+      </div>
       <label className="search">
         <Icon n="search" s={20} />
         <span className="sr">{tx("곡, 부른 사람, 폴더 찾기")}</span>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx("곡·부른 사람·폴더 (초성도 돼요)")} autoComplete="off" enterKeyHint="search" />
+        <input value={q} onChange={(e) => setQ(e.target.value)}
+          placeholder={view === 'songs' ? tx("곡·부른 사람·폴더 (초성도 돼요)") : open ? tx("이 폴더의 곡 (초성도 돼요)") : tx("폴더 이름·곡 (초성도 돼요)")}
+          autoComplete="off" enterKeyHint="search" />
+        {q && <button type="button" className="clear" onClick={() => setQ('')} aria-label={tx("찾는 글자 지우기")}><Icon n="x" s={18} /></button>}
       </label>
       {canRescan() && (
         <div className="rescan">
@@ -405,34 +481,58 @@ export function AddSongs({ tracks, has, onAdd, onClose, single }: { tracks: Trac
           <button className="textlink" onClick={() => find(true)} disabled={look === 'busy'}>{tx("다시 찾기")}</button>
         </div>
       )}
-      {found.length === 0 && <p className="empty">{tx("맞는 곡이 없어요.")}</p>}
-      {found.length === 0 && canRescan() && <p className="hint-s">{tx("방금 받은 곡이 안 보이면 「다시 찾기」를 눌러 보세요. 30초보다 짧은 곡과 「가져올 폴더」에서 뺀 폴더의 곡은 나오지 않아요.")}</p>}
-      <div className="sheet-list">
-        <VirtualList items={found} className="list" render={(t) => {
-          const x = info(t)
-          const got = has(t.id)
-          if (single) {
+      {view === 'songs' && (<>
+        {found.length === 0 && <p className="empty">{tx("맞는 곡이 없어요.")}</p>}
+        {found.length === 0 && canRescan() && <p className="hint-s">{tx("방금 받은 곡이 안 보이면 「다시 찾기」를 눌러 보세요. 30초보다 짧은 곡과 「가져올 폴더」에서 뺀 폴더의 곡은 나오지 않아요.")}</p>}
+        <div className="sheet-list">
+          <VirtualList items={found} className="list" render={songRow} />
+        </div>
+      </>)}
+      {view === 'folder' && !open && (<>
+        {foldersShown.length === 0 && <p className="empty">{q ? tx("맞는 폴더가 없어요.") : tx("폴더가 없어요.")}</p>}
+        {foldersShown.length === 0 && q && <p className="hint-s">{tx("폴더 이름이나 곡 제목으로 찾아보세요. 「곡으로 보기」에서 곡을 바로 찾을 수도 있어요.")}</p>}
+        <div className="sheet-list">
+          <VirtualList items={foldersShown} className="list" render={(f) => {
+            const all = f.tracks.every((t) => has(t.id))
+            const nameHit = !!q && (matches(f.name, q) || matches(f.path, q))
             return (
-              <li key={t.id}>
-                <button className="lrow" disabled={got} onClick={() => { onAdd(t); bump((n) => n + 1) }}>
-                  <span className="x"><span className="x1">{!q && fresh.has(t.id) && <b className="newb">{tx("새 곡")}</b>}{x.song}</span><span className="x2">{whoLine(x) || ' '}</span></span>
-                  <span className={'tag' + (got ? ' got' : '')}>{got ? tx("담김") : tx("담기")}</span>
+              <li key={f.key}>
+                <button className="lrow" aria-label={tx("「{0}」 폴더 열기, {1}곡", f.name, nf.format(f.tracks.length))}
+                  onClick={() => { if (nameHit) setQ(''); setOpenKey(f.key) }}>
+                  <span className="fdr-ic"><Icon n="folder" s={22} /></span>
+                  <span className="x">
+                    <span className="x1">{f.name}</span>
+                    {f.path && f.path !== f.name && <span className="x2">{f.path}</span>}
+                  </span>
+                  <span className="d num">{q && !f.nameHit ? tx("{0}곡 맞음", nf.format(f.hits)) : tx("{0}곡", nf.format(f.tracks.length))}</span>
+                  {all && <span className="tag got">{tx("담김")}</span>}
+                  <span className="fdr-go"><Icon n="chev" s={20} /></span>
                 </button>
               </li>
             )
-          }
-          const at = picked.indexOf(t.id)
-          const on = got || at >= 0
-          return (
-            <li key={t.id} className={at >= 0 ? 'on' : undefined}>
-              <button className="lrow" disabled={got} aria-pressed={at >= 0} onClick={() => pick(t.id)}>
-                <span className="x"><span className="x1">{!q && fresh.has(t.id) && <b className="newb">{tx("새 곡")}</b>}{x.song}</span><span className="x2">{whoLine(x) || ' '}</span></span>
-                <span className={'tag' + (on ? ' got' : '')}>{got ? tx("담김") : at >= 0 ? tx("고름 {0}", at + 1) : tx("담기")}</span>
-              </button>
-            </li>
-          )
-        }} />
-      </div>
+          }} />
+        </div>
+      </>)}
+      {view === 'folder' && open && (<>
+        <div className="fdr-head">
+          <div className="fdr-top">
+            <button className="crumb" onClick={() => setOpenKey(null)} aria-label={tx("폴더 목록으로 돌아가기")}><Icon n="back" s={18} />{tx("폴더 목록")}</button>
+            {!single && <button className="pillbtn fdr-all" onClick={addFolder} disabled={remain.length === 0}><Icon n="plus" s={16} />{tx("모두 담기")}</button>}
+          </div>
+          <div className="fdr-title">
+            <span className="fdr-ic"><Icon n="folder" s={20} /></span>
+            <h3>{open.name}</h3>
+            <span className="d num">{q ? tx("{0}곡 찾음", nf.format(inFolder.length)) : tx("{0}곡", nf.format(open.tracks.length))}</span>
+          </div>
+          {open.path && open.path !== open.name && <p className="fdr-path">{open.path}</p>}
+          {!single && allIn && <p className="hint-s">{tx("이 폴더의 곡을 모두 담았어요.")}</p>}
+        </div>
+        {inFolder.length === 0 && <p className="empty">{tx("이 폴더에 맞는 곡이 없어요.")}</p>}
+        {inFolder.length === 0 && <p className="hint-s">{tx("찾는 글자를 지우면 이 폴더의 곡을 모두 볼 수 있어요.")}</p>}
+        <div className="sheet-list">
+          <VirtualList items={inFolder} className="list" render={songRow} />
+        </div>
+      </>)}
       {!single && picked.length > 0 && (
         <div className="nb">
           <button className="ghost" onClick={() => setPicked([])}>{tx("고르기 풀기")}</button>

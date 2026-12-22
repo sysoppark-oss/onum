@@ -1378,6 +1378,17 @@ a.go { display: inline-flex; align-items: center; justify-content: center; text-
 .rescan span { flex: 1; min-width: 0; }
 .newb { display: inline-block; margin-right: 6px; padding: 1px 6px; border-radius: 6px; background: var(--ink); color: var(--on-ink); font-size: 13px; font-weight: 800; vertical-align: 1px; }
 .hint-s { margin-top: 6px; font-size: 13px; line-height: 1.5; color: var(--ink2); }
+/* 곡 추가: 폴더로 보기 */
+.fdr-ic { display: inline-flex; align-items: center; color: var(--ink2); flex-shrink: 0; }
+.fdr-go { display: inline-flex; align-items: center; color: var(--ink3); flex-shrink: 0; }
+.fdr-head { display: flex; flex-direction: column; gap: 6px; }
+.fdr-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fdr-top .crumb { margin-top: 0; flex-shrink: 0; }
+.fdr-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.fdr-title h3 { flex: 1; min-width: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fdr-title .d { font-size: 14px; }
+.fdr-path { margin-top: -4px; font-size: 13px; line-height: 1.5; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fdr-all { min-height: 44px; padding: 0 14px; }
 
 /* 고르기 줄이 넘칠 때(다른 언어): 설명을 제목 아래로, 제목도 줄바꿈 */
 .opt .ot { flex-shrink: 0; }
