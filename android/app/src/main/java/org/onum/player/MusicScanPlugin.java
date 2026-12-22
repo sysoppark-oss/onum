@@ -620,6 +620,9 @@ public class MusicScanPlugin extends Plugin {
         boolean r = android.os.Build.VERSION.SDK_INT >= 30;
         if (q) colList.add(MediaStore.Audio.Media.IS_AUDIOBOOK);
         if (r) { colList.add(MediaStore.Audio.Media.GENRE); colList.add(MediaStore.Audio.Media.BITRATE); }
+        // 곡이 든 폴더의 상대 경로(안드로이드 10+): 같은 이름의 다른 폴더를 가릅니다
+        int relCol = -1;
+        if (q) { relCol = colList.size(); colList.add(MediaStore.Audio.Media.RELATIVE_PATH); }
         String[] cols = colList.toArray(new String[0]);
         // 벨소리·알림음·알람은 빼고 음악·팟캐스트·오디오북만
         String kinds = MediaStore.Audio.Media.IS_MUSIC + " != 0 OR " + MediaStore.Audio.Media.IS_PODCAST + " != 0"
@@ -649,7 +652,10 @@ public class MusicScanPlugin extends Plugin {
                         durMs = measure(path, c.getLong(8));
                         if (durMs < minMs) continue;
                     }
-                    String[] parts = path.split("/");
+                    String rel = relCol >= 0 ? c.getString(relCol) : null;
+                    String folderPath = relFolder(rel, path);
+                    String[] fps = folderPath.split("/");
+                    String folder = fps.length > 0 ? fps[fps.length - 1] : "";
                     JSObject t = new JSObject();
                     t.put("id", c.getLong(0));
                     t.put("title", c.getString(1));
@@ -658,7 +664,8 @@ public class MusicScanPlugin extends Plugin {
                     t.put("albumId", c.getLong(4));
                     t.put("duration", durMs / 1000.0);
                     t.put("path", path);
-                    t.put("folder", parts.length > 1 ? parts[parts.length - 2] : "");
+                    t.put("folder", folder);
+                    t.put("folderPath", folderPath);
                     t.put("added", c.getLong(7));
                     t.put("size", c.getLong(8));
                     boolean talk = c.getInt(9) != 0;
@@ -680,6 +687,39 @@ public class MusicScanPlugin extends Plugin {
         ret.put("tracks", out);
         ret.put("skippedFolder", skipped);
         call.resolve(ret);
+    }
+
+    /**
+     * 곡이 든 폴더의 상대 경로(예: Music/찬양). 안드로이드 10+의 RELATIVE_PATH가 있으면 그것을 쓰고,
+     * 없으면 파일 자리에서 저장소 뿌리(/storage/emulated/0, /storage/XXXX-XXXX)를 떼어 만든다.
+     */
+    private static String relFolder(String rel, String path) {
+        String f = "";
+        if (rel != null) {
+            f = rel.replace('\\', '/');
+            while (f.startsWith("/")) f = f.substring(1);
+            while (f.endsWith("/")) f = f.substring(0, f.length() - 1);
+        }
+        if (f.isEmpty() && path != null) {
+            int cut = path.lastIndexOf('/');
+            String dir = cut > 0 ? path.substring(0, cut) : "";
+            String root = Environment.getExternalStorageDirectory().getAbsolutePath();
+            if (dir.startsWith(root + "/")) {
+                f = dir.substring(root.length() + 1);
+            } else if (dir.startsWith("/storage/")) {
+                String[] seg = dir.split("/"); // "", "storage", "XXXX-XXXX", "Music", …
+                if (seg.length > 4) {
+                    StringBuilder sb = new StringBuilder();
+                    for (int i = 4; i < seg.length; i++) { if (sb.length() > 0) sb.append('/'); sb.append(seg[i]); }
+                    f = sb.toString();
+                } else if (seg.length == 4) {
+                    f = seg[3];
+                }
+            } else {
+                f = dir;
+            }
+        }
+        return f;
     }
 
     /**
@@ -787,26 +827,87 @@ public class MusicScanPlugin extends Plugin {
         return ms;
     }
 
-    /** 휴대폰에 음악·다운로드 폴더를 다시 살펴보라고 시킨다(목록에 아직 안 올라온 곡). 끝나거나 6초가 지나면 돌아온다. */
+    /**
+     * 휴대폰의 모든 저장 공간(내장 메모리·SD 카드·USB)에 있는 Music·Download·Documents 폴더를 다시 살펴보라고 시킨다.
+     * 목록에 아직 안 올라온 곡(방금 받은 곡)이 잡히게 한다. 끝나거나 8초가 지나면 돌아온다.
+     */
     @PluginMethod
     public void refresh(PluginCall call) {
-        // 안드로이드 9 이하는 폴더째 살피기가 되지 않는다
-        if (Build.VERSION.SDK_INT < 29 || getPermissionState(alias()) != PermissionState.GRANTED) { call.resolve(); return; }
-        java.util.ArrayList<String> dirs = new java.util.ArrayList<>();
-        for (String d : new String[]{ Environment.DIRECTORY_MUSIC, Environment.DIRECTORY_DOWNLOADS }) {
-            java.io.File f = Environment.getExternalStoragePublicDirectory(d);
-            if (f != null && f.isDirectory()) dirs.add(f.getAbsolutePath());
-        }
-        if (dirs.isEmpty()) { call.resolve(); return; }
-        final java.util.concurrent.atomic.AtomicInteger left = new java.util.concurrent.atomic.AtomicInteger(dirs.size());
+        if (getPermissionState(alias()) != PermissionState.GRANTED) { call.resolve(); return; }
         final java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean(false);
         final Runnable finish = () -> { if (done.compareAndSet(false, true)) call.resolve(); };
-        libHandler.postDelayed(finish, 6000);
+        libHandler.postDelayed(finish, 8000);
+        new Thread(() -> {
+            try {
+                java.util.ArrayList<java.io.File> dirs = scanDirs();
+                if (dirs.isEmpty()) { libHandler.post(finish); return; }
+                if (Build.VERSION.SDK_INT >= 29) {
+                    java.util.ArrayList<String> ps = new java.util.ArrayList<>();
+                    for (java.io.File d : dirs) ps.add(d.getAbsolutePath());
+                    final java.util.concurrent.atomic.AtomicInteger left = new java.util.concurrent.atomic.AtomicInteger(ps.size());
+                    android.media.MediaScannerConnection.scanFile(getContext(), ps.toArray(new String[0]), null,
+                        (p, u) -> { if (left.decrementAndGet() <= 0) libHandler.post(finish); });
+                } else {
+                    // 안드로이드 9 이하: 폴더째 살피기가 없어 폴더 안의 음악 파일을 찾아 하나씩 알린다
+                    java.util.ArrayList<String> files = new java.util.ArrayList<>();
+                    for (java.io.File d : dirs) collectAudio(d, 0, files, 4000);
+                    if (files.isEmpty()) { libHandler.post(finish); return; }
+                    final java.util.concurrent.atomic.AtomicInteger left = new java.util.concurrent.atomic.AtomicInteger(files.size());
+                    android.media.MediaScannerConnection.scanFile(getContext(), files.toArray(new String[0]), null,
+                        (p, u) -> { if (left.decrementAndGet() <= 0) libHandler.post(finish); });
+                }
+            } catch (Exception e) {
+                libHandler.post(finish);
+            }
+        }).start();
+    }
+
+    /** 모든 저장 공간의 Music·Download·Documents 폴더(있는 것만) */
+    private java.util.ArrayList<java.io.File> scanDirs() {
+        java.util.ArrayList<java.io.File> out = new java.util.ArrayList<>();
+        java.util.LinkedHashSet<String> seen = new java.util.LinkedHashSet<>();
+        String[] names = { Environment.DIRECTORY_MUSIC, Environment.DIRECTORY_DOWNLOADS, Environment.DIRECTORY_DOCUMENTS };
+        java.util.ArrayList<java.io.File> roots = new java.util.ArrayList<>();
         try {
-            android.media.MediaScannerConnection.scanFile(getContext(), dirs.toArray(new String[0]), null,
-                (p, u) -> { if (left.decrementAndGet() <= 0) libHandler.post(finish); });
-        } catch (Exception e) {
-            libHandler.post(finish);
+            // 앱의 바깥 저장소 자리(/storage/XXXX-XXXX/Android/data/<앱>/files)에서 저장 공간 뿌리를 찾는다
+            java.io.File[] ex = getContext().getExternalFilesDirs(null);
+            if (ex != null) for (java.io.File f : ex) {
+                if (f == null) continue;
+                String p = f.getAbsolutePath();
+                int cut = p.indexOf("/Android/");
+                if (cut > 0) roots.add(new java.io.File(p.substring(0, cut)));
+            }
+        } catch (Exception ignored) { }
+        java.io.File pri = Environment.getExternalStorageDirectory();
+        if (pri != null) roots.add(pri);
+        for (java.io.File root : roots) {
+            for (String n : names) {
+                java.io.File d = new java.io.File(root, n);
+                if (d.isDirectory() && seen.add(d.getAbsolutePath())) out.add(d);
+            }
+        }
+        return out;
+    }
+
+    private static final java.util.regex.Pattern AUDIO_FILE =
+        java.util.regex.Pattern.compile("(?i).+\\.(mp3|m4a|aac|flac|wav|ogg|opus|wma|amr)$");
+
+    /** 안드로이드 9 이하: 폴더를 조금 내려가며 음악 파일을 모은다 */
+    private static void collectAudio(java.io.File dir, int depth, java.util.ArrayList<String> out, int limit) {
+        if (depth > 4 || out.size() >= limit) return;
+        java.io.File[] fs = dir.listFiles();
+        if (fs == null) return;
+        for (java.io.File f : fs) {
+            if (out.size() >= limit) return;
+            if (f.isDirectory()) {
+                if (f.getName().startsWith(".")) continue;
+                collectAudio(f, depth + 1, out, limit);
+            } else if (AUDIO_FILE.matcher(f.getName()).matches()) {
+                String lower = f.getAbsolutePath().toLowerCase();
+                if (lower.contains("/call/") || lower.contains("/recordings/") || lower.contains("/voice recorder/")
+                    || lower.contains("/recorder/") || lower.contains("/sounds/")) continue;
+                out.add(f.getAbsolutePath());
+            }
         }
     }
 

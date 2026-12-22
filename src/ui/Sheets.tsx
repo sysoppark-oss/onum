@@ -365,10 +365,10 @@ export function QueuePage({ player, tracks, lists, onClose }: { player: Player; 
 export function AddSongs({ tracks, has, onAdd, onClose }: { tracks: Track[]; has: (id: string) => boolean; onAdd: (t: Track) => void; onClose: () => void }) {
   const [q, setQ] = useState('')
   const [, bump] = useState(0)
-  // 휴대폰에 새로 받은 곡이 있으면 열 때 바로 찾아 온다
+  // 휴대폰에 새로 받은 곡이 있으면 열 때 바로 찾아 온다(폴더부터 다시 살펴보게 하고, 4초 스로틀도 건너뛴다)
   const [look, setLook] = useState<'idle' | 'busy' | number>('idle')
   const find = useCallback(async (force: boolean) => { setLook('busy'); setLook(await rescan(force, force)) }, [])
-  useEffect(() => { if (canRescan()) find(false) }, [find])
+  useEffect(() => { if (canRescan()) find(true) }, [find])
   // 최근 이레 안에 받은 곡을 맨 위에 따로(찾는 글자가 없을 때)
   const fresh = useMemo(() => {
     const since = Date.now() - 7 * 864e5
@@ -378,6 +378,7 @@ export function AddSongs({ tracks, has, onAdd, onClose }: { tracks: Track[]; has
     const f = tracks.filter((t) => {
       const x = info(t)
       return matches(x.song, q) || matches(x.singer, q) || matches(x.original, q) || matches(t.title, q)
+        || matches(t.folder, q) || matches(t.folderPath ?? t.path ?? '', q)
     })
     // 찾는 글자가 없으면 최근 받은 곡을 맨 위로
     if (q || !fresh.size) return f
@@ -391,8 +392,8 @@ export function AddSongs({ tracks, has, onAdd, onClose }: { tracks: Track[]; has
       </div>
       <label className="search">
         <Icon n="search" s={20} />
-        <span className="sr">{tx("곡, 부른 사람 찾기")}</span>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx("곡·부른 사람 (초성도 돼요)")} autoComplete="off" enterKeyHint="search" />
+        <span className="sr">{tx("곡, 부른 사람, 폴더 찾기")}</span>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx("곡·부른 사람·폴더 (초성도 돼요)")} autoComplete="off" enterKeyHint="search" />
       </label>
       {canRescan() && (
         <div className="rescan">

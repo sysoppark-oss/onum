@@ -4,7 +4,7 @@ import { fromName, type ScanResult, type Track } from './library'
 
 interface NativeTrack {
   id: number; title: string; artist: string; album: string; albumId: number
-  duration: number; path: string; folder: string; added: number; size: number
+  duration: number; path: string; folder: string; folderPath?: string; added: number; size: number
   talkFlag?: boolean; genre?: string; bitrate?: number
 }
 
@@ -66,6 +66,7 @@ export async function scanDevice(): Promise<ScanResult> {
       // 휴대폰은 앨범 태그가 없으면 폴더 이름을 앨범 자리에 넣는다. 그건 앨범이 아니다.
       album: n.album && n.album !== n.folder && n.album !== '<unknown>' ? n.album : '',
       folder: n.folder,
+      folderPath: n.folderPath || undefined,
       duration: n.duration,
       added: n.added * 1000,
       nativeId: n.id,

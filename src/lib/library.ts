@@ -6,7 +6,8 @@ export interface Track {
   title: string
   artist: string
   album: string
-  folder: string
+  folder: string // 보여 줄 때 쓰는 끝 폴더 이름
+  folderPath?: string // 폴더를 가르는 키: 상대 경로(예: Music/찬양). 같은 이름의 다른 폴더를 구분한다
   duration: number
   art?: string
   added: number // 추가한 때(ms)
@@ -17,6 +18,7 @@ export interface Track {
   bitrate?: number // bps
   talk?: boolean // 강의(앱이 가른 결과)
   path?: string // 설치형 앱: 휴대폰 안 파일 자리(분석용)
+  saf?: string // 설치형 앱: 「폴더·파일 골라 추가」로 가져온 곡의 content:// 주소(경로가 없다)
   // 내 편집곡의 한 구간: 원래 곡(src)의 clip.s~clip.e만 든다
   src?: string
   lrcUrl?: string // PC: 곡 옆에 놓인 같은 이름의 .lrc 가사 파일
@@ -35,10 +37,29 @@ export interface ScanResult {
   skippedFolder: number
 }
 
-function folderOf(f: File): string {
+/** 고른 폴더 안에서의 상대 경로(예: 찬양/주일). 파일만 골랐으면 '' */
+function folderPathOf(f: File): string {
   const p = (f as File & { webkitRelativePath?: string }).webkitRelativePath || ''
   const parts = p.split('/')
-  return parts.length > 1 ? parts[parts.length - 2] : tx("선택한 파일")
+  parts.pop()
+  return parts.join('/')
+}
+
+function folderOf(f: File): string {
+  const p = folderPathOf(f)
+  if (!p) return tx("선택한 파일")
+  const parts = p.split('/')
+  return parts[parts.length - 1]
+}
+
+/** 폴더를 가리키는 열쇠: 상대 경로가 있으면 그것, 없으면 끝 폴더 이름 */
+export function folderKey(t: Pick<Track, 'folder' | 'folderPath'>): string {
+  return t.folderPath || t.folder
+}
+
+/** 「가져올 폴더」에서 뺀 폴더인가(예전 판의 폴더 이름만 저장한 값도 알아본다) */
+export function isFolderHidden(t: Track, hidden: string[]): boolean {
+  return hidden.includes(folderKey(t)) || hidden.includes(t.folder)
 }
 
 /** "가수 - 제목.mp3" 형태 파일 이름에서 가수와 제목을 짐작한다 */
@@ -67,7 +88,8 @@ export async function scanFiles(
 
   async function one(file: File) {
     const folder = folderOf(file)
-    if (SKIP_FOLDER.test(folder)) { skippedFolder++; return }
+    const folderPath = folderPathOf(file)
+    if (SKIP_FOLDER.test(folder) || SKIP_FOLDER.test(folderPath)) { skippedFolder++; return }
     const guess = fromName(file.name)
     let title = guess.title, artist = guess.artist, album = '', duration = 0, art: string | undefined, genre: string | undefined, bitrate: number | undefined
     try {
@@ -96,6 +118,7 @@ export async function scanFiles(
       artist, // 모르면 빈 값
       album,
       folder,
+      folderPath: folderPath || undefined,
       duration,
       art,
       genre,

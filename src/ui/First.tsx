@@ -1,7 +1,7 @@
 // 처음 켤 때: 음악 찾기 → 찾은 곡 수와 가져올 폴더
 import { rt } from './rich'
 import { useEffect, useMemo, useState } from 'react'
-import { scanFiles, type ScanResult, type Track } from '../lib/library'
+import { folderKey, scanFiles, type ScanResult, type Track } from '../lib/library'
 import { isNative, scanDevice } from '../lib/native'
 import { load, save } from '../lib/store'
 import { NAME } from '../lib/verses'
@@ -23,23 +23,31 @@ function NameLine() {
   return <p className="name" lang={v.lang}>{tx("온음 · ")}{v.text} <span>({v.ref})</span></p>
 }
 
-/** 폴더마다 곡 수, 고르기 */
-export function FolderList({ tracks, hidden, onToggle }: { tracks: Track[]; hidden: string[]; onToggle: (f: string) => void }) {
+/** 폴더마다 곡 수, 고르기. 폴더는 상대 경로(Track.folderPath)로 가르고, 보이는 이름은 끝 폴더 이름 그대로 */
+export function FolderList({ tracks, hidden, onToggle }: { tracks: Track[]; hidden: string[]; onToggle: (key: string, name: string) => void }) {
   const folders = useMemo(() => {
-    const m = new Map<string, number>()
-    for (const t of tracks) m.set(t.folder, (m.get(t.folder) ?? 0) + 1)
-    return [...m.entries()].sort((a, b) => b[1] - a[1])
+    const m = new Map<string, { name: string; path: string; n: number }>()
+    for (const t of tracks) {
+      const key = folderKey(t)
+      const e = m.get(key) ?? { name: t.folder, path: t.folderPath || '', n: 0 }
+      e.n++
+      m.set(key, e)
+    }
+    return [...m.entries()].sort((a, b) => b[1].n - a[1].n)
   }, [tracks])
   return (
     <ul className="folders-l">
-      {folders.map(([f, n]) => {
-        const on = !hidden.includes(f)
+      {folders.map(([key, f]) => {
+        const on = !hidden.includes(key) && !hidden.includes(f.name)
         return (
-          <li key={f}>
-            <button className={'fl' + (on ? ' on' : '')} role="checkbox" aria-checked={on} onClick={() => onToggle(f)}>
+          <li key={key}>
+            <button className={'fl' + (on ? ' on' : '')} role="checkbox" aria-checked={on} onClick={() => onToggle(key, f.name)}>
               <span className="cb" aria-hidden="true">{on && <Icon n="check" s={16} w={2.8} />}</span>
-              <span className="fn">{f || tx("이름 없는 폴더")}</span>
-              <span className="num">{nf.format(n)}{tx("곡")}</span>
+              <span className="fn">
+                <span className="fnn">{f.name || tx("이름 없는 폴더")}</span>
+                {f.path && f.path !== f.name && <small className="fpath">{f.path}</small>}
+              </span>
+              <span className="num">{nf.format(f.n)}{tx("곡")}</span>
             </button>
           </li>
         )
@@ -92,8 +100,12 @@ export function FirstScreen({ onDone }: { onDone: (r: ScanResult, hidden: string
     })
   }
 
-  const toggle = (f: string) => setHidden((h) => (h.includes(f) ? h.filter((x) => x !== f) : [...h, f]))
-  const kept = useMemo(() => (found ? found.tracks.filter((t) => !hidden.includes(t.folder)) : []), [found, hidden])
+  const toggle = (key: string, name: string) => setHidden((h) => {
+    const off = h.includes(key) || h.includes(name)
+    if (off) return h.filter((x) => x !== key && x !== name)
+    return [...h.filter((x) => x !== name), key]
+  })
+  const kept = useMemo(() => (found ? found.tracks.filter((t) => !hidden.includes(folderKey(t)) && !hidden.includes(t.folder)) : []), [found, hidden])
   const talkN = useMemo(() => classify(kept, loadOverrides()).size, [kept])
   const count = kept.length
   const start = async () => {
@@ -210,10 +222,11 @@ export function FirstScreen({ onDone }: { onDone: (r: ScanResult, hidden: string
 
 /** 쉼 › 가져올 폴더 */
 export function FoldersPage({ tracks, hidden, setHidden, onClose }: { tracks: Track[]; hidden: string[]; setHidden: (h: string[]) => void; onClose: () => void }) {
-  const toggle = (f: string) => {
-    const next = hidden.includes(f) ? hidden.filter((x) => x !== f) : [...hidden, f]
+  const toggle = (key: string, name: string) => {
+    const off = hidden.includes(key) || hidden.includes(name)
+    const next = off ? hidden.filter((x) => x !== key && x !== name) : [...hidden.filter((x) => x !== name), key]
     // 하나도 안 남기는 건 막는다
-    if (tracks.every((t) => next.includes(t.folder))) return
+    if (tracks.every((t) => next.includes(folderKey(t)) || next.includes(t.folder))) return
     setHidden(next)
     save('hiddenFolders', next)
   }

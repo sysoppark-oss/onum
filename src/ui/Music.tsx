@@ -68,6 +68,7 @@ export function MusicScreen({ tracks: all, scan, player, lists, onPlayed, onKind
     if (!q) return true
     const x = info(t)
     return matches(x.song, q) || matches(x.singer, q) || matches(x.original, q) || matches(x.program, q) || matches(t.album, q) || matches(t.title, q)
+      || matches(t.folder, q) || matches(t.folderPath ?? t.path ?? '', q)
   }), [tracks, q, group])
 
   // 순서: 가나다(새로 받은 곡은 맨 위) · 최근 받은 순 · 자주 들은 순
@@ -126,7 +127,7 @@ export function MusicScreen({ tracks: all, scan, player, lists, onPlayed, onKind
   const talkGroups = useMemo(() => {
     const m = new Map<string, Track[]>()
     for (const t of talks) {
-      if (q) { const x = info(t); if (!(matches(x.song, q) || matches(t.folder, q) || matches(x.singer, q))) continue }
+      if (q) { const x = info(t); if (!(matches(x.song, q) || matches(t.folder, q) || matches(t.folderPath ?? t.path ?? '', q) || matches(x.singer, q))) continue }
       const a = m.get(t.folder) ?? []
       a.push(t)
       m.set(t.folder, a)
@@ -196,8 +197,8 @@ export function MusicScreen({ tracks: all, scan, player, lists, onPlayed, onKind
       )}
       <label className="search">
         <Icon n="search" s={20} />
-        <span className="sr">{tx("곡, 부른 사람, 원곡, 프로그램 찾기")}</span>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={talk ? tx("강의 찾기 (초성도 돼요)") : tx("곡·부른 사람 찾기 (초성도 돼요)")} autoComplete="off" enterKeyHint="search" />
+        <span className="sr">{tx("곡, 부른 사람, 원곡, 프로그램, 폴더 찾기")}</span>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={talk ? tx("강의 찾기 (초성도 돼요)") : tx("곡·부른 사람·폴더 찾기 (초성도 돼요)")} autoComplete="off" enterKeyHint="search" />
         {q && <button className="clear" onClick={() => setQ('')} aria-label={tx("찾는 글자 지우기")}><Icon n="x" s={18} /></button>}
       </label>
       {talk ? talkView : (<>

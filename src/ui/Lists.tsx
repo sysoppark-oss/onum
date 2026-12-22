@@ -18,7 +18,7 @@ const DAY = 86400000
 // 바로가기 목록: 파일이 있는 자리로 가른다(설치형 앱은 전체 경로, PC는 폴더 이름)
 const KAKAO = /kakao|카카오|카톡/i
 const DOWN = /(^|\/)downloads?(\/|$)|다운로드/i
-const where = (t: Track) => t.path || t.folder || ''
+const where = (t: Track) => t.path || t.saf || t.folderPath || t.folder || ''
 
 /** "12곡 · 58분". 길이를 모르는 곡이 있으면 곡 수만 */
 function meta(items: Track[]): string {

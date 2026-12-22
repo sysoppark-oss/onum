@@ -9,7 +9,7 @@ import { NOTES } from './lib/version'
 import { WhatsNew } from './ui/WhatsNew'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { App as CapApp } from '@capacitor/app'
-import type { ScanResult, Track } from './lib/library'
+import { folderKey, isFolderHidden, type ScanResult, type Track } from './lib/library'
 import { classify, loadOverrides, saveOverrides, type KindOverrides } from './lib/kind'
 import { usePlayer, type Player } from './lib/usePlayer'
 import { usePlaylists } from './lib/playlists'
@@ -70,14 +70,15 @@ export default function App() {
       const had = new Map(old.tracks.map((t) => [t.id, t]))
       const added = r.tracks.filter((t) => !had.has(t.id)).length
       // 새 곡이 들어왔다고 잠깐 알린다(가져오지 않는 폴더의 곡은 세지 않는다)
-      const seen = r.tracks.filter((t) => !had.has(t.id) && !hiddenRef.current.includes(t.folder)).length
+      const seen = r.tracks.filter((t) => !had.has(t.id) && !isFolderHidden(t, hiddenRef.current)).length
       if (seen) { setNewN(seen); clearTimeout(newTimer.current); newTimer.current = window.setTimeout(() => setNewN(0), 4000) }
       if (added || r.tracks.length !== old.tracks.length) setRaw({ ...r, tracks: r.tracks.map((t) => had.get(t.id) ?? t) })
       return added
     })
-    // 돌아온 직후에는 휴대폰이 방금 받은 곡을 아직 목록에 올리지 못했을 수 있어, 조금 뒤에 한 번 더 찾는다
+    // 돌아온 직후에는 휴대폰이 방금 받은 곡을 아직 목록에 올리지 못했을 수 있어,
+    // 5초 뒤에 한 번 더 찾는다. 이때는 폴더부터 다시 살펴보게 한다(deep)
     let again = 0
-    const h = CapApp.addListener('resume', () => { rescan(); clearTimeout(again); again = window.setTimeout(() => rescan(true), 5000) })
+    const h = CapApp.addListener('resume', () => { rescan(); clearTimeout(again); again = window.setTimeout(() => rescan(true, true), 5000) })
     // 앱을 켜 둔 채로 곡이 들어와도(받기·옮기기) 바로 찾는다
     const off = onLibraryChanged(() => { rescan(true) })
     return () => { setRescanner(null); clearTimeout(again); off(); h.then((x) => x.remove()) }
@@ -85,7 +86,7 @@ export default function App() {
   const scan = useMemo<ScanResult | null>(() => {
     if (!raw) return null
     const ids = new Set(hiddenIds)
-    return { ...raw, tracks: raw.tracks.filter((t) => !hidden.includes(t.folder) && !ids.has(t.id)) }
+    return { ...raw, tracks: raw.tracks.filter((t) => !isFolderHidden(t, hidden) && !ids.has(t.id)) }
   }, [raw, hidden, hiddenIds])
   // 강의와 음악 가르기(사용자가 옮긴 것은 기억)
   const [kinds, setKinds] = useState<KindOverrides>(loadOverrides)
@@ -99,8 +100,8 @@ export default function App() {
     setKinds((o) => {
       const n: KindOverrides = { ids: { ...o.ids }, folders: { ...o.folders } }
       if (scope === 'folder') {
-        n.folders[t.folder] = talk ? 'talk' : 'music'
-        for (const x of tracks) if (x.folder === t.folder) delete n.ids[x.id]
+        n.folders[folderKey(t)] = talk ? 'talk' : 'music'
+        for (const x of tracks) if (folderKey(x) === folderKey(t)) delete n.ids[x.id]
       } else n.ids[t.id] = talk ? 'talk' : 'music'
       saveOverrides(n)
       return n

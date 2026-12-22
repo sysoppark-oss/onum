@@ -1,7 +1,7 @@
 import { tx } from './i18n'
 // 강의와 음악 가르기. 소리는 듣지 않고, 휴대폰 표시·장르·이름·폴더·길이와 음질만 본다.
 // 틀린 것은 사용자가 길게 눌러 옮기고, 옮긴 것은 기억한다.
-import type { Track } from './library'
+import { folderKey, type Track } from './library'
 import { load, save } from './store'
 
 const WORD = /(강의|강좌|특강|설교|세미나|수업|강해|오디오북|팟캐스트|낭독|lecture|podcast|sermon|audiobook|seminar)|(제\s*\d+\s*강)|(\d+\s*강(?![가-힣]))/i
@@ -30,17 +30,18 @@ export function classify(tracks: Track[], o: KindOverrides): Set<string> {
   for (const t of tracks) {
     const g = guess(t)
     if (g) talk.add(t.id)
-    const f = per.get(t.folder) ?? { n: 0, talk: 0 }
+    const fk = folderKey(t)
+    const f = per.get(fk) ?? { n: 0, talk: 0 }
     f.n++; if (g) f.talk++
-    per.set(t.folder, f)
+    per.set(fk, f)
   }
   // 한 폴더의 대부분이 강의면 폴더 전체를 강의로
   for (const t of tracks) {
-    const f = per.get(t.folder)!
+    const f = per.get(folderKey(t))!
     if (f.n >= 3 && f.talk / f.n >= 0.6) talk.add(t.id)
   }
   for (const t of tracks) {
-    const k = o.ids[t.id] ?? o.folders[t.folder]
+    const k = o.ids[t.id] ?? o.folders[folderKey(t)] ?? o.folders[t.folder]
     if (k === 'talk') talk.add(t.id)
     else if (k === 'music') talk.delete(t.id)
   }
