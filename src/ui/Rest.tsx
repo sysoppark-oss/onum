@@ -374,7 +374,7 @@ export function SettingsScreen({ easy, setEasy, onFolders, battery, onBattery, v
         {(isNative || import.meta.env.DEV) && !STORE && (
           <li>
             <button className="lrow" onClick={() => setInstall(true)}>
-              <span className="x"><span className="x1">{tx("시험판 설치 안내")}</span><span className="x2">{tx("「유해한 파일일 수도 있습니다」가 떠도 설치하는 방법")}</span></span>
+              <span className="x"><span className="x1">{tx("시험판 설치 안내")}</span><span className="x2">{tx("「앱 설치가 권장되지 않음」이 떠도 설치하는 방법")}</span></span>
               <Icon n="chev" s={20} />
             </button>
           </li>
