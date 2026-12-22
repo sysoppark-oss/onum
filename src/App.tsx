@@ -26,6 +26,7 @@ import { ListsScreen } from './ui/Lists'
 import { RestScreen, SettingsScreen } from './ui/Rest'
 import { FirstScreen, FoldersPage } from './ui/First'
 import { rescan, setRescanner } from './lib/rescan'
+import { applyRename, useRenames } from './lib/renames'
 import { EasyScreen } from './ui/Easy'
 import { BatteryPage, useBattery } from './ui/Battery'
 import { VerseStrip, type VerseSpeed } from './ui/VerseStrip'
@@ -90,11 +91,13 @@ export default function App() {
   }, [raw, hidden, hiddenIds])
   // 강의와 음악 가르기(사용자가 옮긴 것은 기억)
   const [kinds, setKinds] = useState<KindOverrides>(loadOverrides)
+  // 「이름 고치기」: 고친 이름을 곡 전체에 반영한다(파일 태그는 그대로)
+  const renames = useRenames()
   const tracks = useMemo(() => {
     const base = scan?.tracks ?? []
     const talk = classify(base, kinds)
-    return base.map((t) => (talk.has(t.id) === !!t.talk ? t : { ...t, talk: talk.has(t.id) }))
-  }, [scan, kinds])
+    return base.map((t) => applyRename(talk.has(t.id) === !!t.talk ? t : { ...t, talk: talk.has(t.id) }, renames[t.id]))
+  }, [scan, kinds, renames])
   const music = useMemo(() => tracks.filter((t) => !t.talk), [tracks])
   const moveKind = (t: Track, scope: 'one' | 'folder', talk: boolean) => {
     setKinds((o) => {

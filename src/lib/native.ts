@@ -1,6 +1,7 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 import { cardText, getChurch } from './church'
 import { fromName, type ScanResult, type Track } from './library'
+import { applyRenames } from './renames'
 
 interface NativeTrack {
   id: number; title: string; artist: string; album: string; albumId: number
@@ -58,7 +59,7 @@ export async function scanDevice(): Promise<ScanResult> {
     const known = !!n.artist && n.artist !== '<unknown>'
     // 태그가 없으면 "가수 - 제목" 꼴의 이름에서 가수를 찾아본다
     const guess = known ? null : fromName(n.title || file)
-    return {
+    return applyRenames({
       id: `${file}|${n.size}`,
       url: Capacitor.convertFileSrc(n.path),
       title: guess?.artist ? guess.title : n.title || file,
@@ -75,7 +76,7 @@ export async function scanDevice(): Promise<ScanResult> {
       path: n.path,
       genre: n.genre,
       bitrate: n.bitrate || undefined,
-    }
+    })
   })
   tracks.sort((a, b) => a.title.localeCompare(b.title, 'ko'))
   return { tracks, skippedShort: 0, skippedFolder: r.skippedFolder }
@@ -89,7 +90,7 @@ export async function openAudio(uri: string, launch = false): Promise<Track | 's
   if (r.skip) return 'skip'
   if (!r.path || !r.name) return null
   const guess = r.artist ? null : fromName(r.title || r.name)
-  return {
+  return applyRenames({
     id: `${r.name}|${r.size ?? 0}`,
     url: Capacitor.convertFileSrc(r.path),
     title: guess?.artist ? guess.title : r.title || fromName(r.name).title,
@@ -99,7 +100,7 @@ export async function openAudio(uri: string, launch = false): Promise<Track | 's
     duration: r.duration ?? 0,
     added: Date.now(),
     path: r.path,
-  }
+  })
 }
 
 /** 휴대폰에 음악·다운로드 폴더를 다시 살펴보게 한다(목록에 아직 안 올라온 곡). */

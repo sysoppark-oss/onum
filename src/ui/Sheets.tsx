@@ -10,6 +10,7 @@ import { TAGS, tagName, type Playlists, type Tag } from '../lib/playlists'
 import { matches } from '../lib/hangul'
 import { josa, parseTitle } from '../lib/title'
 import { load, save } from '../lib/store'
+import { getRename, setRename } from '../lib/renames'
 import { canRescan, rescan } from '../lib/rescan'
 import { getShape } from '../lib/shape'
 import { NIGHT } from '../lib/verses'
@@ -417,6 +418,46 @@ export function AddSongs({ tracks, has, onAdd, onClose }: { tracks: Track[]; has
           )
         }} />
       </div>
+    </Sheet>
+  )
+}
+
+/** 곡 이름 고치기: 이 기기에만 보이는 제목·가수. 음악 파일의 태그는 건드리지 않는다 */
+export function RenameSheet({ t, onClose }: { t: Track; onClose: () => void }) {
+  const baseTitle = t.origTitle ?? t.title
+  const baseArtist = t.origArtist ?? t.artist
+  const cur = getRename(t.id)
+  const [title, setTitle] = useState(cur?.title ?? baseTitle)
+  const [artist, setArtist] = useState(cur?.artist ?? baseArtist)
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => { input.current?.focus() }, [])
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault()
+    const nt = title.trim(), na = artist.trim()
+    setRename(t.id, {
+      title: nt && nt !== baseTitle ? nt : undefined,
+      artist: na !== baseArtist ? na : undefined,
+    })
+    onClose()
+  }
+  return (
+    <Sheet label={tx("이름 고치기")} onClose={onClose}>
+      <form className="form" onSubmit={submit}>
+        <h2 className="q">{tx("이름 고치기")}</h2>
+        <p className="say">{tx("이 기기에만 보이는 이름이에요. 음악 파일 안의 정보는 바뀌지 않아요.")}</p>
+        <label className="flabel" htmlFor="rn-title">{tx("제목")}</label>
+        <input id="rn-title" ref={input} className="field" value={title} maxLength={120} autoComplete="off" enterKeyHint="next"
+          placeholder={tx("곡 제목")} onChange={(e) => setTitle(e.target.value)} />
+        <label className="flabel" htmlFor="rn-artist">{tx("가수")}</label>
+        <input id="rn-artist" className="field" value={artist} maxLength={80} autoComplete="off" enterKeyHint="done"
+          placeholder={tx("가수 이름(없으면 비워 두세요)")} onChange={(e) => setArtist(e.target.value)} />
+        <div className="nb">
+          {(cur || t.origTitle !== undefined || t.origArtist !== undefined) && (
+            <button type="button" className="ghost" onClick={() => { setRename(t.id, null); onClose() }}>{tx("원래대로")}</button>
+          )}
+          <button className="go" type="submit">{tx("저장")}</button>
+        </div>
+      </form>
     </Sheet>
   )
 }

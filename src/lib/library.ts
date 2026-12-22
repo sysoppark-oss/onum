@@ -5,6 +5,8 @@ export interface Track {
   url: string
   title: string
   artist: string
+  origTitle?: string // 「이름 고치기」 전 원래 제목(고친 이름을 되돌릴 때 씀)
+  origArtist?: string
   album: string
   folder: string // 보여 줄 때 쓰는 끝 폴더 이름
   folderPath?: string // 폴더를 가르는 키: 상대 경로(예: Music/찬양). 같은 이름의 다른 폴더를 구분한다

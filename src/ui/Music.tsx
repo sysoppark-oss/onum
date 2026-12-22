@@ -8,7 +8,7 @@ import { Icon, Sheet, VirtualList, info, minutesText, nf, useLongPress } from '.
 import { byLecture, lectureOf, natural } from '../lib/kind'
 import { load, save } from '../lib/store'
 import { tx } from "../lib/i18n";
-import { ChooseListSheet, LevelSheet, RepeatSheet, TrimSheet } from './Sheets'
+import { ChooseListSheet, LevelSheet, RenameSheet, RepeatSheet, TrimSheet } from './Sheets'
 import { canRescan, rescan } from '../lib/rescan'
 
 type Sort = 'name' | 'recent' | 'often'
@@ -43,7 +43,9 @@ export function MusicScreen({ tracks: all, scan, player, lists, onPlayed, onKind
   const [saveIds, setSaveIds] = useState<string[] | null>(null)
   const [trimT, setTrimT] = useState<Track | null>(null)
   const [levelT, setLevelT] = useState<Track | null>(null)
+  const [renameT, setRenameT] = useState<Track | null>(null)
   const closeTrim = useCallback(() => setTrimT(null), [])
+  const closeRename = useCallback(() => setRenameT(null), [])
   const closeMenu = useCallback(() => setMenu(null), [])
   const closeSaveIds = useCallback(() => setSaveIds(null), [])
   const lp = useLongPress()
@@ -284,7 +286,9 @@ export function MusicScreen({ tracks: all, scan, player, lists, onPlayed, onKind
       )}
       {trimT && <TrimSheet t={trimT} player={player} onClose={closeTrim} />}
       {levelT && <LevelSheet t={levelT} player={player} onClose={() => setLevelT(null)} />}
+      {renameT && <RenameSheet t={renameT} onClose={closeRename} />}
       {menu && <ItemMenu t={menu} player={player} onClose={closeMenu} onKind={onKind} onTrim={() => setTrimT(menu)} onLevel={() => setLevelT(menu)}
+        onRename={() => setRenameT(menu)}
         onSave={() => setSaveIds([menu.id])} onPlay={() => {
           const list = menu.talk ? talks.filter((x) => x.folder === menu.folder).sort(byLecture) : tracks
           player.playFrom(list, menu.id, menu.talk ? 0 : undefined, menu.talk)
@@ -297,8 +301,8 @@ export function MusicScreen({ tracks: all, scan, player, lists, onPlayed, onKind
 }
 
 /** 길게 눌렀을 때 */
-function ItemMenu({ t, player, onClose, onKind, onSave, onPlay, onTrim, onLevel }: {
-  t: Track; player: Player; onClose: () => void; onKind: MoveKind; onSave: () => void; onPlay: () => void; onTrim: () => void; onLevel: () => void
+function ItemMenu({ t, player, onClose, onKind, onSave, onPlay, onTrim, onLevel, onRename }: {
+  t: Track; player: Player; onClose: () => void; onKind: MoveKind; onSave: () => void; onPlay: () => void; onTrim: () => void; onLevel: () => void; onRename: () => void
 }) {
   const x = info(t)
   const l = t.talk ? lectureOf(t) : null
@@ -314,6 +318,7 @@ function ItemMenu({ t, player, onClose, onKind, onSave, onPlay, onTrim, onLevel 
       <div className="menu">
         <button onClick={go(onPlay)}><Icon n="play" s={20} />{tx("처음부터 듣기")}</button>
         <button onClick={() => { onClose(); onSave() }}><Icon n="list" s={20} />{tx("목록에 담기")}</button>
+        <button onClick={() => { onClose(); onRename() }}><Icon n="edit" s={20} />{tx("이름 고치기")}{(t.origTitle !== undefined || t.origArtist !== undefined) && <small>{tx("고친 이름")}</small>}</button>
         <button onClick={() => { onClose(); onTrim() }}><Icon n="ab" s={20} />{tx("시작·끝 지점 정하기")}{player.trims[t.id] && <small className="num">{fmt(player.trims[t.id].s ?? 0)}~{player.trims[t.id].e != null ? fmt(player.trims[t.id].e!) : tx("끝")}</small>}</button>
         {!t.talk && <button onClick={() => { onClose(); onLevel() }}><Icon n="speaker" s={20} />{tx("이 곡 소리 크기")}{player.levels[t.id] ? <small>{player.levels[t.id] > 0 ? tx("크게") : tx("작게")}</small> : null}</button>}
         {t.talk && <button onClick={go(() => player.markDone(t.id, !done))}><Icon n={done ? 'undo' : 'check'} s={20} />{done ? tx("안 들은 것으로 되돌리기") : tx("다 들은 것으로 표시")}</button>}

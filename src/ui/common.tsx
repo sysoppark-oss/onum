@@ -32,11 +32,13 @@ const parsedMemo = new Map<string, Parsed>()
 export function info(t: Track): Parsed {
   // 편집곡 구간: 편집곡 이름 + 몇째 구간·어느 곡에서
   if (t.edit) return { song: t.title, singer: tx("편집곡 {0}/{1} · {2}", t.edit.k + 1, t.edit.n, t.edit.from), original: '', program: '', episode: '' }
-  let p = parsedMemo.get(t.id)
+  // 「이름 고치기」로 제목·가수가 바뀌면 다시 풀어야 하므로 제목·가수까지 열쇠에 넣는다
+  const key = `${t.id}|${t.title}|${t.artist}`
+  let p = parsedMemo.get(key)
   if (!p) {
     p = parseTitle(t.title, t.artist)
     if (!p.song) p = { ...p, song: tx("제목 없는 곡") }
-    parsedMemo.set(t.id, p)
+    parsedMemo.set(key, p)
   }
   return p
 }
