@@ -24,12 +24,12 @@
 | | 패키지 이름 | 앱 이름 | 서명 |
 |---|---|---|---|
 | 스토어 판 | `org.onum.player` (절대 바꾸지 않음) | 온음 | 정식 열쇠(지문 `3c21d969…`) |
-| 시험판 | `org.onum.player.test` | 온음 시험판(아이콘에 「시험」 띠) | 비공개 시험 열쇠(지문 `dd97eb03…`) |
+| 시험판 | `org.onum.player.test` | 온음 성탄(성탄 특별판 · 전에는 「온음 시험판」) | 비공개 시험 열쇠(지문 `dd97eb03…`) |
 
 - 시험판은 **GitHub 공식 주소(github.com/sysoppark-oss/onum의 시험판 페이지)에서 받은 것만** 설치해요.
 - **2026-11-25 전에 깐 「온음 시험판」**(공개 열쇠로 서명)은 새 시험판으로 업데이트되지 않아요. 지우고 다시 깔아요.
 - **옛 시험판**(2026-11-24 전, `org.onum.player`에 시험 열쇠로 서명)을 깐 사람은 그 앱을 지우고 새 시험판이나 스토어 판을 깔아요. 옛 앱의 목록·설정은 넘어오지 않아요.
-- 시험판 이름 꼬리는 `android/app/build.gradle`의 debug `applicationIdSuffix ".test"`, 이름·아이콘은 `android/app/src/debug/res`에 있어요(`python3 tools/app-icon.py`로 다시 만듦).
+- 시험판 이름 꼬리는 `android/app/build.gradle`의 debug `applicationIdSuffix ".test"`, 이름·아이콘은 `android/app/src/debug/res`에 있어요. 지금 성탄 특별판 아이콘·이름은 `python3 tools/app-icon-christmas.py`로 다시 만들고(미리보기도 함께), 보통 시험판(「시험」 띠)은 `python3 tools/app-icon.py`로 만들어요(후자를 돌리면 성탄 아이콘·이름이 덮여요).
 
 ## 2. 새 PC 없이도 되는 것 (GitHub에서)
 
