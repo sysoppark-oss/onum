@@ -201,9 +201,9 @@ export function useSwipeClose(box: React.RefObject<HTMLElement | null>, onClose:
   }, [box])
 }
 
-/** 아래에서 올라오는 창 */
-export function Sheet({ label, onClose, children, tall }: { label: string; onClose: () => void; children: React.ReactNode; tall?: boolean }) {
-  const box = useDialog(onClose)
+/** 아래에서 올라오는 창. onBack이 있으면 뒤로 버튼·Esc는 창을 닫지 않고 그 동작(앞 화면)으로 돌아간다 */
+export function Sheet({ label, onClose, onBack, children, tall }: { label: string; onClose: () => void; onBack?: () => void; children: React.ReactNode; tall?: boolean }) {
+  const box = useDialog(onBack ?? onClose)
   useSwipeClose(box, onClose)
   return (
     <Layer>

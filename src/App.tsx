@@ -13,7 +13,7 @@ import { folderKey, isFolderHidden, type ScanResult, type Track } from './lib/li
 import { classify, loadOverrides, saveOverrides, type KindOverrides } from './lib/kind'
 import { usePlayer, type Player } from './lib/usePlayer'
 import { usePlaylists } from './lib/playlists'
-import { getFontScale, isNative, onLibraryChanged, openAudio, refreshLibrary, scanDevice } from './lib/native'
+import { isNative, onLibraryChanged, openAudio, refreshLibrary, scanDevice } from './lib/native'
 import { cardKey, receiveUrl, useCards } from './lib/church'
 import { IncomingSheet } from './ui/Church'
 import { load, save } from './lib/store'
@@ -211,12 +211,9 @@ export default function App() {
   // 휴대폰의 실제 음량을 알 때만, 이어폰·블루투스로 들을 때만 경고한다
   const loud = vol.native && vol.percent > SAFE_VOLUME && output?.kind !== 'speaker' && !output?.car // 차 스피커는 귀에 대지 않으니 경고하지 않는다
 
-  // 설치형 앱: 휴대폰의 글자 크기 설정을 따라간다
+  // 화면 글자·비율은 어느 휴대폰에서나 100%로 고정한다(휴대폰의 글자 크기 설정을 따라 키우지 않는다)
   useEffect(() => {
-    // 크게 할수록 덜 키운다(안드로이드 14의 비선형 글자 크기와 같은 생각). 화면이 깨지지 않게 150%에서 멈춘다.
-    getFontScale().then((k) => {
-      if (k && k !== 1) document.documentElement.style.fontSize = `${Math.round(Math.min(1.5, k > 1 ? 1 + (k - 1) * 0.6 : k) * 100)}%`
-    })
+    document.documentElement.style.fontSize = '100%'
   }, [])
 
   // 뒤로 버튼: 떠 있는 창부터 닫고, 그다음 「지금」으로, 그다음 앱을 뒤로 숨긴다(음악은 계속)

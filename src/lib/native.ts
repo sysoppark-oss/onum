@@ -2,6 +2,7 @@ import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor
 import { cardText, getChurch } from './church'
 import { fromName, type ScanResult, type Track } from './library'
 import { applyRenames } from './renames'
+import { load, save } from './store'
 
 interface NativeTrack {
   id: number; title: string; artist: string; album: string; albumId: number
@@ -26,7 +27,7 @@ interface MusicScanPlugin {
   scan(opts: { minMs: number }): Promise<{ tracks: NativeTrack[]; skippedFolder: number }>
   refresh(): Promise<void>
   openAudio(opts: { uri: string; launch?: boolean }): Promise<{ skip?: boolean; name?: string; size?: number; path?: string; duration?: number; title?: string; artist?: string; temp?: boolean }>
-  pickFolder(opts: { minMs: number }): Promise<{ cancelled?: boolean; tree?: string; name?: string; tracks?: PickedNative[]; truncated?: boolean }>
+  pickFolder(opts: { minMs: number; start?: string }): Promise<{ cancelled?: boolean; tree?: string; name?: string; tracks?: PickedNative[]; truncated?: boolean }>
   pickFiles(opts: { minMs: number }): Promise<{ cancelled?: boolean; tracks?: PickedNative[]; tooMany?: boolean }>
   releaseUri(opts: { uri: string }): Promise<void>
   addListener(event: 'libraryChanged', fn: () => void): Promise<PluginListenerHandle>
@@ -127,10 +128,13 @@ export interface PickResult {
   tooMany?: boolean
 }
 
-/** 「폴더 고르기」 창을 열고, 고른 폴더 안의 음악 파일을 가져온다(설치형 앱) */
+/** 「폴더 고르기」 창을 열고, 고른 폴더 안의 음악 파일을 가져온다(설치형 앱).
+ *  전에 고른 폴더가 있으면 그곳에서 창을 연다(처음에는 Music) */
 export async function pickFolderOnDevice(): Promise<PickResult> {
   if (!isNative) return { cancelled: true, tracks: [] }
-  const r = await MusicScan.pickFolder({ minMs: 30000 })
+  const last = load('lastPickTree', '')
+  const r = await MusicScan.pickFolder({ minMs: 30000, start: typeof last === 'string' && last ? last : undefined })
+  if (r.tree) save('lastPickTree', r.tree)
   return { cancelled: !!r.cancelled, name: r.name || '', tree: r.tree, tracks: r.tracks || [], truncated: !!r.truncated }
 }
 

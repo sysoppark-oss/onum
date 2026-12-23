@@ -12,6 +12,8 @@ import { josa, parseTitle } from '../lib/title'
 import { load, save } from '../lib/store'
 import { getRename, setRename } from '../lib/renames'
 import { canRescan, rescan } from '../lib/rescan'
+import { isNative, onPickProgress, pickFolderOnDevice } from '../lib/native'
+import { addPicked, pickedKey } from '../lib/picked'
 import { getShape } from '../lib/shape'
 import { NIGHT } from '../lib/verses'
 import { shown, useKjv } from '../lib/kjv'
@@ -368,8 +370,15 @@ export function AddSongs({ tracks, has, onAdd, onClose, single }: { tracks: Trac
   const [q, setQ] = useState('')
   const [, bump] = useState(0)
   const [picked, setPicked] = useState<string[]>([])
-  const [view, setView] = useState<'songs' | 'folder'>('songs')
+  // 보기 방식(곡으로 보기/폴더로 보기)은 마지막에 보던 쪽으로 연다
+  const [view, setViewState] = useState<'songs' | 'folder'>(() => (load<string>('addView', 'songs') === 'folder' ? 'folder' : 'songs'))
+  const setView = (v: 'songs' | 'folder') => { setViewState(v); save('addView', v) }
   const [openKey, setOpenKey] = useState<string | null>(null)
+  // 「다른 폴더 추가」: 휴대폰의 폴더 고르기 창으로 다른 폴더를 골라 온다
+  const [folderBusy, setFolderBusy] = useState<{ found: number | null } | null>(null)
+  const [folderNote, setFolderNote] = useState('')
+  const [folderErr, setFolderErr] = useState('')
+  const [wantOpen, setWantOpen] = useState<string | null>(null)
   const byId = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks])
   const pick = (id: string) => setPicked((old) => (old.includes(id) ? old.filter((x) => x !== id) : [...old, id]))
   // 휴대폰에 새로 받은 곡이 있으면 열 때 바로 찾아 온다(폴더부터 다시 살펴보게 하고, 4초 스로틀도 건너뛴다)
@@ -402,6 +411,13 @@ export function AddSongs({ tracks, has, onAdd, onClose, single }: { tracks: Trac
     }
     return [...m.values()].sort((a, b) => b.tracks.length - a.tracks.length || a.name.localeCompare(b.name, 'ko'))
   }, [tracks])
+  // 기기에서 새로 고른 폴더가 목록에 들어오면 그 폴더로 바로 들어가 보여 준다
+  useEffect(() => {
+    if (!wantOpen) return
+    const hit = folders.find((f) => f.key === wantOpen)
+      ?? folders.filter((f) => f.key.startsWith(wantOpen + '/')).sort((a, b) => b.tracks.length - a.tracks.length)[0]
+    if (hit) { setOpenKey(hit.key); setWantOpen(null) }
+  }, [wantOpen, folders])
   // 곡으로 찾기: 제목·부른 사람·원곡·파일 제목(폴더로 보기에서는 폴더 안에서만)
   const hitSong = useCallback((t: Track) => {
     if (!q) return true
@@ -457,8 +473,51 @@ export function AddSongs({ tracks, has, onAdd, onClose, single }: { tracks: Trac
     bump((n) => n + 1)
   }
 
+  // 「다른 폴더 추가」: 휴대폰의 폴더 고르기 창으로 다른 폴더를 골라 온다.
+  // 지금까지 담아 둔 폴더는 그대로 두고 더하며(덮어쓰지 않음), 고른 폴더로 바로 들어가 보여 준다.
+  const importFolder = async () => {
+    if (!isNative || folderBusy) return
+    setFolderErr(''); setFolderNote(''); setFolderBusy({ found: 0 })
+    const offProgress = onPickProgress((p) => setFolderBusy((b) => (b ? { found: p.found } : b)))
+    try {
+      const r = await pickFolderOnDevice()
+      setFolderBusy(null)
+      if (r.cancelled) return
+      if (!r.tracks.length) {
+        addPicked([], r.tree)
+        setFolderErr(tx("고른 곳에 30초가 넘는 소리 파일이 없어요."))
+        return
+      }
+      // 이미 휴대폰에서 찾은 곡(이름|크기)은 또 담지 않는다
+      const have = new Set(tracks.filter((t) => !t.saf).map((t) => t.id))
+      const incoming = r.tracks.filter((p) => !have.has(pickedKey(p)))
+      const skipped = r.tracks.length - incoming.length
+      const added = addPicked(incoming, r.tree)
+      setQ('')
+      setView('folder')
+      if (r.name) setWantOpen(r.name)
+      const notes: string[] = []
+      if (added > 0) notes.push(tx("새로 가져온 곡 {0}곡", nf.format(added)))
+      else if (!skipped) notes.push(tx("이미 가져온 곡이에요."))
+      if (skipped > 0) notes.push(tx("이미 있는 곡 {0}곡은 건너뜀", nf.format(skipped)))
+      if (r.truncated) notes.push(tx("곡이 너무 많아 처음 2000곡만 가져왔어요."))
+      if (notes.length) setFolderNote(notes.join(' · '))
+    } catch (e) {
+      setFolderBusy(null)
+      setFolderErr(String(e).includes('no_picker') ? tx("이 휴대폰에서는 폴더 고르기 창을 열지 못했어요.") : tx("폴더에서 곡을 가져오지 못했어요. 다시 해 보세요."))
+    } finally {
+      offProgress()
+    }
+  }
+
+  const folderAddBtn = !single && isNative && (
+    <button className="pillbtn fdr-add" onClick={() => void importFolder()} disabled={!!folderBusy}>
+      <Icon n="plus" s={16} />{tx("다른 폴더 추가")}
+    </button>
+  )
+
   return (
-    <Sheet label={tx("곡 추가")} onClose={onClose} tall>
+    <Sheet label={tx("곡 추가")} onClose={onClose} onBack={view === 'folder' && open ? () => setOpenKey(null) : undefined} tall>
       <div className="sh-row">
         <h2 className="q">{tx("곡 추가")}</h2>
         <button className="pillbtn" onClick={onClose}>{tx("다 담았어요")}</button>
@@ -475,6 +534,9 @@ export function AddSongs({ tracks, has, onAdd, onClose, single }: { tracks: Trac
           autoComplete="off" enterKeyHint="search" />
         {q && <button type="button" className="clear" onClick={() => setQ('')} aria-label={tx("찾는 글자 지우기")}><Icon n="x" s={18} /></button>}
       </label>
+      {folderBusy && <p className="hint" role="status">{tx("고른 폴더에서 곡 찾는 중 · {0}곡", nf.format(folderBusy.found ?? 0))}</p>}
+      {folderNote && <p className="done-note" role="status">{folderNote}</p>}
+      {folderErr && <p className="ferr" role="alert">{folderErr}</p>}
       {canRescan() && (
         <div className="rescan">
           <span aria-live="polite">{look === 'busy' ? tx("새로 받은 곡을 찾는 중…") : typeof look === 'number' && look > 0 ? tx("새로 받은 곡 {0}곡을 찾았어요", look) : tx("휴대폰에 새로 받은 곡도 여기 나와요")}</span>
@@ -489,6 +551,10 @@ export function AddSongs({ tracks, has, onAdd, onClose, single }: { tracks: Trac
         </div>
       </>)}
       {view === 'folder' && !open && (<>
+        <div className="fdr-bar">
+          <span className="fdr-n num">{q ? tx("찾은 폴더 {0}개 · 전체 {1}개", nf.format(foldersShown.length), nf.format(folders.length)) : tx("전체 폴더 {0}개", nf.format(folders.length))}</span>
+          {folderAddBtn}
+        </div>
         {foldersShown.length === 0 && <p className="empty">{q ? tx("맞는 폴더가 없어요.") : tx("폴더가 없어요.")}</p>}
         {foldersShown.length === 0 && q && <p className="hint-s">{tx("폴더 이름이나 곡 제목으로 찾아보세요. 「곡으로 보기」에서 곡을 바로 찾을 수도 있어요.")}</p>}
         <div className="sheet-list">
@@ -516,8 +582,11 @@ export function AddSongs({ tracks, has, onAdd, onClose, single }: { tracks: Trac
       {view === 'folder' && open && (<>
         <div className="fdr-head">
           <div className="fdr-top">
-            <button className="crumb" onClick={() => setOpenKey(null)} aria-label={tx("폴더 목록으로 돌아가기")}><Icon n="back" s={18} />{tx("폴더 목록")}</button>
-            {!single && <button className="pillbtn fdr-all" onClick={addFolder} disabled={remain.length === 0}><Icon n="plus" s={16} />{tx("모두 담기")}</button>}
+            <button className="crumb" onClick={() => setOpenKey(null)} aria-label={tx("전체 폴더 목록으로 돌아가기")}><Icon n="back" s={18} />{tx("전체 폴더")}</button>
+            <div className="fdr-btns">
+              {folderAddBtn}
+              {!single && <button className="pillbtn fdr-all" onClick={addFolder} disabled={remain.length === 0}><Icon n="plus" s={16} />{tx("모두 담기")}</button>}
+            </div>
           </div>
           <div className="fdr-title">
             <span className="fdr-ic"><Icon n="folder" s={20} /></span>

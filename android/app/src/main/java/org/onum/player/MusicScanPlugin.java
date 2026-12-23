@@ -341,15 +341,27 @@ public class MusicScanPlugin extends Plugin {
     /** 파일 고르기로 한 번에 가져올 수 있는 수. 파일마다 영구 권한을 받아 안드로이드 권한 한도(128/512개)를 넘기 쉬워 막는다 */
     private static final int MAX_PICK_FILES = 50;
 
-    /** 「폴더 고르기」 창을 연다 */
+    /** 「폴더 고르기」 창을 연다. start(전에 고른 폴더의 트리 주소)가 있으면 그곳에서 연다(처음에는 Music) */
     @PluginMethod
     public void pickFolder(PluginCall call) {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         if (Build.VERSION.SDK_INT >= 26) {
+            Uri init = null;
+            String start = call.getString("start");
+            if (start != null && !start.isEmpty()) {
+                try {
+                    Uri tree = Uri.parse(start);
+                    init = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+                } catch (Exception ignored) { }
+            }
+            if (init == null) {
+                try {
+                    init = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Music");
+                } catch (Exception ignored) { }
+            }
             try {
-                i.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
-                    DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Music"));
+                if (init != null) i.putExtra(DocumentsContract.EXTRA_INITIAL_URI, init);
             } catch (Exception ignored) { }
         }
         try { startActivityForResult(call, i, "folderPicked"); } catch (Exception e) { call.reject("no_picker"); }
