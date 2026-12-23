@@ -11,8 +11,9 @@ export const VIZ: { id: Viz; name: string; short: string }[] = [
 /** 콘솔식(실시간)인지: 이때만 소리가 분석 길을 지난다 */
 export const live = (v: Viz) => v === 'meter' || v === 'spec' || v === 'phase'
 
-let cur: Viz = load<Viz>('viz', 'shape')
-if (!VIZ.some((x) => x.id === cur)) cur = 'shape'
+// 기본 소리 모양은 스펙트럼(저장값이 없거나 처음 실행할 때). 사용자가 고른 저장값은 그대로 존중한다.
+let cur: Viz = load<Viz>('viz', 'spec')
+if (!VIZ.some((x) => x.id === cur)) cur = 'spec'
 const subs = new Set<() => void>()
 export const getViz = () => cur
 export function setViz(v: Viz) { cur = v; save('viz', v); subs.forEach((f) => f()) }

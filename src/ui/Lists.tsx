@@ -216,7 +216,7 @@ function AutoDetail({ a, player, play, onClose }: { a: Auto; player: Player; pla
       {a.items.length > 0
         ? <div className="acts"><button className="go grow" onClick={() => play(a.items, a.items[0].id, undefined, true)}><Icon n="play" s={18} />{tx("처음부터 듣기")}</button></div>
         : <p className="empty">{a.id === 'often' ? tx("두 번 이상 들은 곡이 여기 모여요.") : tx("아직 해당하는 곡이 없어요.")}</p>}
-      <VirtualList items={a.items} className="pl two" rowRem={4.25} render={(t) => {
+      <VirtualList items={a.items} className="pl two" rowRem={3.5} render={(t) => {
         const x = info(t)
         return (
           <li key={t.id}>

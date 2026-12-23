@@ -25,8 +25,8 @@ export function NoteFloat({ playing, ratio, bars }: { playing: boolean; ratio: n
     if (!playing) return
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
     if (reduce) return
-    // 화면 맨 위(상태 표시줄)까지의 거리: 거기까지 쭉 올라가 사라진다
-    const rise = () => Math.max(60, (box.current?.getBoundingClientRect().bottom ?? 200))
+    // 파형 칸(감싸는 그릇) 높이만큼만 떠오른다: 제목·키 바 위로 넘어가 가리지 않는다
+    const rise = () => Math.max(24, box.current?.clientHeight ?? 60)
     const h = window.setInterval(() => {
       if (document.visibilityState !== 'visible') return
       const { ratio: r, bars: b } = live.current

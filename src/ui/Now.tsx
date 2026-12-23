@@ -216,7 +216,7 @@ function buildFlow(p: Player, now: number): Flow {
 }
 
 /** 키 큰 화면(아래 말씀 줄을 빼고도 자리가 남으면)은 다음 곡을 한 줄 더 */
-const extraRow = () => (window.innerHeight >= 860 ? 1 : 0)
+const extraRow = () => (window.innerHeight >= 800 ? 1 : 0)
 
 /** 강의: 다음 강의들과 시작 시각(빠르기 반영) */
 function buildTalkFlow(p: Player, now: number): Flow {
@@ -405,6 +405,7 @@ export function NowScreen({ tracks, player, vol, loud, output, lists, edits, onS
         {output && <span className={'out o-' + (output.kind === 'bluetooth' ? (output.car ? 'car' : 'bt') : output.kind)} role="status" aria-label={outputLabel(output)}><span className="oi"><Icon n={outputIcon(output)} s={16} /></span><span className="ot" aria-hidden="true">{output.kind === 'bluetooth' && output.name ? output.name : output.kind === 'speaker' ? tx("휴대폰") : outputLabel(output)}</span></span>}
       </div>
 
+      <section className="ncard ncard-song" aria-label={tx("곡 정보")}>
       <div className="song">
         {from && <p className="from">{from}</p>}
         <h1>{lec ? lec.name : p ? p.song : tx("모든 곡 골고루 섞어 듣기")}</h1>
@@ -425,12 +426,15 @@ export function NowScreen({ tracks, player, vol, loud, output, lists, edits, onS
 
       {shown && (
         <>
-          <ShapeBar t={shown} time={cur ? player.time : player.resumePos} duration={cur ? player.duration : shown.duration}
-            onSeek={cur ? player.seek : undefined} ab={cur ? (player.ab ?? (cur.clip ? { a: cur.clip.s, b: cur.clip.e, n: 1 } : null)) : null} mark={cur ? player.bookmark : null}
-            viz={!shown.talk ? viz : 'shape'} el={player.el} playing={!!cur && player.playing} onConsole={() => setConsole(true)}
-            onSwipe={!shown.talk ? (d) => pickViz(VIZ[(VIZ.findIndex((o) => o.id === viz) + d + VIZ.length) % VIZ.length].id) : undefined} flash={vizFlash} />
-          <div className="times num">
+          <div className="shapebox">
+            <ShapeBar t={shown} time={cur ? player.time : player.resumePos} duration={cur ? player.duration : shown.duration}
+              onSeek={cur ? player.seek : undefined} ab={cur ? (player.ab ?? (cur.clip ? { a: cur.clip.s, b: cur.clip.e, n: 1 } : null)) : null} mark={cur ? player.bookmark : null}
+              viz={!shown.talk ? viz : 'shape'} el={player.el} playing={!!cur && player.playing} onConsole={() => setConsole(true)}
+              onSwipe={!shown.talk ? (d) => pickViz(VIZ[(VIZ.findIndex((o) => o.id === viz) + d + VIZ.length) % VIZ.length].id) : undefined} flash={vizFlash} />
+            {/* 떠오르는 모양은 파형 칸 안에서만 돈다(제목·키 바를 가리지 않게) */}
             {notesOn && cur && !cur.talk && viz === 'shape' && <NoteFloat playing={player.playing} ratio={player.duration > 0 ? player.time / player.duration : 0} bars={cachedShape(cur)?.bars ?? null} />}
+          </div>
+          <div className="times num">
             {cur?.clip ? (
               <>
                 <span aria-hidden="true">{fmt(Math.max(0, player.time - cur.clip.s))}</span>
@@ -456,9 +460,11 @@ export function NowScreen({ tracks, player, vol, loud, output, lists, edits, onS
           )}
         </>
       )}
+      </section>
       </div>
 
       <div className="nr">
+      <section className="ncard ncard-ctl" aria-label={tx("재생 조작")}>
       {talk ? (
         <div className="ctl">
           <button className="small" aria-haspopup="dialog" onClick={() => setSpeedOpen(true)} disabled={!cur} aria-label={tx("빠르기 {0}배", r)}>
@@ -489,6 +495,7 @@ export function NowScreen({ tracks, player, vol, loud, output, lists, edits, onS
 
       <VolumeRow vol={vol} loud={loud} guide={!!output && output.kind !== 'speaker' && !output.car}
         onCar={output?.kind === 'bluetooth' && output.car === undefined && !nearbyAsked ? () => { save('nearbyAsked', true); setNearbyAsked(true); askNearby() } : undefined} />
+      </section>
 
       {cur && player.ab ? <AbBar player={player} edits={edits} /> : cur && !player.playing && player.time > 0.5 && !(player.duration > 0 && player.time >= player.duration - 0.5) ? <PausedBar player={player} onTrim={() => setTrimOpen(true)} onLevel={() => setLevelOpen(true)} onPractice={talk ? undefined : () => setPracOpen(true)} /> : (
       <section className="flow" aria-labelledby="flow-h">

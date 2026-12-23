@@ -1484,3 +1484,231 @@ a.go { display: inline-flex; align-items: center; justify-content: center; text-
 .kara-tap { min-height: 96px; font-size: 26px; border-radius: 48px; }
 .kara-syncact { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 .kara-syncact .pillbtn.on { background: var(--ink); color: var(--on-ink); }
+
+/* ═════════════════════════════════════════════════════════════════════
+   UI 개선 시안 (온음 성탄 152 후보 · 빌드 전 시안)
+   · 크기·밀도 슬림화: 제목 20px · 본문 14px · 보조 12px · 재생 64px · 키 바 40px · 알약 28px
+   · 기능별 카드: 바탕(#0E0F11) 위 표면(#16191D) + 테두리(#242930) + 둥근 모서리 16px
+   · 떠오르는 모양은 파형/스펙트럼 칸 안에만
+   ═════════════════════════════════════════════════════════════════════ */
+:root, [data-theme='day'] {
+  --card: #fbfbfd; --card-line: #dfe2e8; --card2: #f2f3f6; --row-line: #e7e9ee;
+}
+[data-theme='night'] {
+  --card: #16191d; --card-line: #242930; --card2: #1c1f24; --row-line: #20252c;
+}
+
+/* ── 공통: 글자·여백 기준 ── */
+body { font-size: 14px; }
+:root { --tabs: calc(56px + var(--bottom)); }
+.page { padding: calc(var(--top) + 12px) 16px 20px; }
+.main.with-mini { padding-bottom: calc(var(--tabs) + 60px); }
+.main.with-strip { padding-bottom: calc(var(--tabs) + 48px); }
+.with-strip .page { min-height: calc(100dvh - var(--tabs) - 48px); }
+.lib h1, .ph h1 { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
+.lib h1 { margin-top: 2px; }
+.ph { margin-top: 2px; min-height: 34px; }
+.sub { margin-top: 18px; font-size: 12px; font-weight: 700; color: var(--ink2); letter-spacing: 0.01em; }
+.x1 { font-size: 14px; }
+.x2 { font-size: 12px; }
+.found { margin-top: 6px; font-size: 12px; }
+.go { min-height: 48px; border-radius: 14px; font-size: 15px; }
+.ghost { min-height: 44px; border-radius: 12px; font-size: 14px; }
+.pillbtn { min-height: 36px; padding: 0 12px; border-radius: 18px; font-size: 13px; gap: 4px; }
+.pillbtn.small { min-height: 34px; padding: 0 12px; font-size: 12px; }
+.hint, .hint-s, .wdlist { font-size: 12px; }
+
+/* ── 아래 탭 · 말씀 띠 · 작은 재생 단추 ── */
+.tabs button { font-size: 12px; gap: 2px; }
+.tabs button svg { width: 22px; height: 22px; }
+.vstrip { height: 48px; background: var(--card); border-top: 1px solid var(--card-line); }
+.vs-one { font-size: 13px; }
+.vs-t { font-size: 13px; }
+.vs-gap { font-size: 10px; }
+.aibar.lift { bottom: calc(var(--tabs) + 48px + 10px); }
+.mini { width: 48px; height: 48px; bottom: calc(var(--tabs) + 10px); right: max(14px, calc(50% - 244px)); }
+.mini svg { width: 20px; height: 20px; }
+
+/* ── 지금 탭: 카드 세 장(곡 정보 / 조작 / 이어서) ── */
+@media (orientation: portrait), (min-height: 561px) {
+  .page.now { padding: calc(var(--top) + 10px) 12px 14px; }
+}
+.now > .top { min-height: 30px; padding: 0 4px; }
+.now .top .mark { font-size: 14px; font-weight: 800; letter-spacing: -0.02em; color: var(--ink2); }
+.kara-open { min-height: 30px; padding: 0 10px; border-radius: 15px; font-size: 12px; gap: 4px; }
+.kara-open svg { width: 14px; height: 14px; }
+.now .out { min-height: 30px; padding: 2px 10px 2px 2px; font-size: 12px; border-radius: 15px; }
+.now .out .oi { width: 24px; height: 24px; border-radius: 12px; }
+.now .out .oi svg { width: 14px; height: 14px; }
+.now .out .ot { font-size: 12px; }
+.ncard { margin-top: 8px; padding: 12px 14px; border-radius: 16px; background: var(--card); border: 1px solid var(--card-line); }
+.ncard-song { padding-top: 10px; padding-bottom: 12px; }
+.ncard-ctl { padding: 10px 10px 8px; }
+.now .song { margin-top: 0; }
+.song .from { font-size: 12px; }
+.song h1 { margin-top: 3px; font-size: 20px; line-height: 1.3; letter-spacing: -0.02em; }
+.song .who { margin-top: 3px; font-size: 14px; color: var(--ink2); }
+/* 키 바: 40px 슬림 */
+.keyrow { grid-template-columns: 34px minmax(0, 1fr) 34px; gap: 2px; max-width: 100%; height: 40px; margin: 10px auto 0; padding: 3px; border-radius: 20px; background: var(--card2); box-shadow: inset 0 0 0 1px var(--card-line); }
+.keyrow > button { width: 34px; height: 34px; border-radius: 17px; background: var(--card); }
+.keyrow > button svg { width: 16px; height: 16px; }
+.keyrow > .keyrow-mid { height: 34px; gap: 6px; }
+.keyrow-l { font-size: 12px; }
+.keyrow-mid b { font-size: 14px; }
+.keyrow-mid.on .keyrow-x { font-size: 12px; }
+/* 소리 모양: 파형 칸(떠오르는 모양은 이 안에서만) · 콘솔 72px · 알약 28px */
+.shapebox { position: relative; }
+.shapebox .notes { position: absolute; left: 0; right: 0; top: 0; bottom: 0; height: auto; overflow: hidden; pointer-events: none; }
+.shape { margin-top: 20px; height: 56px; }
+.shape.v-meter, .shape.v-spec, .shape.v-phase { height: 72px; margin-top: 8px; }
+.shape .cvbox { overflow: hidden; border-radius: 12px; }
+.shape .cv-open { width: 30px; height: 30px; top: 2px; right: 2px; border-radius: 10px; }
+.shape .cv-open svg { width: 14px; height: 14px; }
+.times { margin-top: 5px; font-size: 12px; }
+.vizpills { gap: 5px; margin-top: 6px; }
+.vizpills button { min-height: 28px; padding: 0 4px; border-radius: 14px; font-size: 12px; background: var(--card2); box-shadow: inset 0 0 0 1px var(--card-line); }
+.vizpills button.on { background: var(--ink); box-shadow: none; color: var(--on-ink); }
+/* 조작: 재생 64px · 앞뒤 44px · 좌우 52px */
+.ctl { margin-top: 0; grid-template-columns: 52px 1fr 64px 1fr 52px; }
+.ctl .small { width: 52px; min-height: 48px; gap: 2px; font-size: 12px; border-radius: 12px; }
+.ctl .small svg { width: 18px; height: 18px; }
+.ctl .small .spd { font-size: 13px; line-height: 16px; }
+.ctl .skip { width: 44px; height: 44px; border-radius: 22px; }
+.ctl .skip svg { width: 24px; height: 24px; }
+.play { width: min(64px, 18vw); height: min(64px, 18vw); }
+.play svg { width: 26px; height: 26px; }
+.ctl .jump { width: 52px; min-height: 52px; }
+.ctl .jump svg { width: 22px; height: 22px; }
+.ctl .jump b { font-size: 12px; }
+/* 음량: 행 32px · 손잡이 14px */
+.vol { margin-top: 8px; min-height: 32px; gap: 8px; padding-top: 8px; border-top: 1px solid var(--row-line); }
+.vol .ico { width: 32px; height: 32px; margin: 0; border-radius: 16px; }
+.vol .ico svg { width: 18px; height: 18px; }
+.vol .track { height: 4px; border-radius: 2px; margin: 0 9px; }
+.vol .track b { border-radius: 2px; }
+.vol .track s { width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 7px; box-shadow: 0 0 0 2px var(--ink); }
+.vol .track input { left: -9px; right: -9px; top: -16px; bottom: -16px; width: calc(100% + 18px); }
+.vol .val { min-width: 38px; font-size: 13px; }
+/* 이어서/가사 카드 */
+.flow { margin-top: 8px; padding: 2px 12px 4px; border: 1px solid var(--card-line); border-radius: 16px; background: var(--card); }
+.flow-h { min-height: 36px; }
+.flow-h h2 { font-size: 13px; }
+.ftabs { margin-left: -6px; gap: 2px; }
+.ftabs button { min-height: 34px; padding: 0 6px; font-size: 13px; gap: 4px; }
+.ftabs button svg { width: 14px; height: 14px; }
+.ftabs button.on::after { left: 6px; right: 6px; bottom: 4px; }
+.until { min-height: 28px; padding: 0 10px; border-radius: 14px; font-size: 12px; gap: 4px; background: var(--card2); box-shadow: inset 0 0 0 1px var(--card-line); }
+.until svg { width: 13px; height: 13px; }
+.rows { margin: 0; }
+.rows::before { left: 46px; top: 16px; bottom: 16px; }
+.rows li + li { border-top: 1px solid var(--row-line); }
+.rowbtn { grid-template-columns: 38px 16px minmax(0, 1fr); min-height: 42px; border-radius: 8px; }
+.rows .t { font-size: 12px; }
+.rows .x { padding-left: 8px; }
+.rows .n { width: 8px; height: 8px; border-radius: 4px; box-shadow: inset 0 0 0 2px var(--ink3); }
+.more { margin: 0 0 0 46px; min-height: 34px; font-size: 12px; }
+.more svg { width: 14px; height: 14px; }
+
+/* ── 음악 탭 ── */
+.search { margin-top: 10px; min-height: 40px; border-radius: 12px; background: var(--card); box-shadow: inset 0 0 0 1px var(--card-line); gap: 8px; padding: 0 4px 0 12px; }
+.search svg { width: 17px; height: 17px; }
+.search input { height: 40px; font-size: 14px; }
+.search .clear { width: 34px; height: 34px; border-radius: 17px; }
+.search .clear svg { width: 15px; height: 15px; }
+.groups { margin: 10px -16px 0; padding: 0 16px; gap: 6px; }
+.groups button { min-height: 30px; padding: 0 11px; border-radius: 15px; font-size: 12px; background: var(--card); box-shadow: inset 0 0 0 1px var(--card-line); }
+.groups button.on { background: var(--ink); box-shadow: none; color: var(--on-ink); }
+.groups span { margin-left: 3px; }
+.sortrow { margin-top: 4px; }
+.sorts { margin-left: -8px; }
+.sorts button { min-height: 34px; padding: 0 8px; font-size: 12px; }
+.sorts button.on { text-underline-offset: 4px; }
+.sortrow .textlink { min-height: 34px; font-size: 12px; }
+.crumb { min-height: 34px; margin-top: 6px; font-size: 13px; }
+.page.lib .list { margin: 8px 0 0; padding-left: 10px; padding-right: 10px; background: var(--card); border: 1px solid var(--card-line); border-radius: 16px; }
+.page.lib .list li { height: 56px; padding: 0 2px; border-bottom: 1px solid var(--row-line); }
+.page.lib .list li:last-child { border-bottom: 0; }
+.page.lib .pl { margin: 8px 0 0; padding-left: 10px; padding-right: 10px; background: var(--card); border: 1px solid var(--card-line); border-radius: 16px; }
+.list .pick { width: 36px; height: 36px; margin-left: -4px; border-radius: 18px; }
+.list .dot { width: 20px; height: 20px; border-radius: 10px; font-size: 11px; box-shadow: inset 0 0 0 1.5px var(--ink3); }
+.list .lmain, .lrow { gap: 8px; }
+.list .x2 { margin-top: 1px; }
+.mo { width: 36px; height: 36px; border-radius: 18px; }
+.mo svg { width: 18px; height: 18px; }
+.d { font-size: 12px; }
+.newb { margin-right: 4px; padding: 1px 5px; border-radius: 5px; font-size: 10px; vertical-align: 1px; }
+
+/* ── 내 목록 · 설정: 목록 줄을 카드로 묶는다 ── */
+.page > .pl { margin: 8px 0 0; padding: 0 12px; background: var(--card); border: 1px solid var(--card-line); border-radius: 16px; }
+.pl li { min-height: 56px; gap: 10px; border-bottom: 1px solid var(--row-line); }
+.pl li:last-child { border-bottom: 0; }
+.page > .pl li, .lb .pl li { height: auto; min-height: 56px; }
+.pl .x1 { font-size: 15px; }
+.pl .x2 { margin-top: 1px; font-size: 12px; }
+.pp { width: 40px; height: 40px; border-radius: 20px; }
+.pp svg { width: 16px; height: 16px; }
+.go-r svg { width: 16px; height: 16px; }
+.lcard { min-height: 60px; margin-top: 10px; padding: 8px 10px 8px 14px; gap: 10px; border-radius: 14px; background: var(--card); border: 1px solid var(--card-line); }
+.lc1 { font-size: 12px; }
+.lc2 { font-size: 17px; }
+.lspark { height: 26px; gap: 3px; }
+.lspark i { width: 5px; }
+.page > .empty { padding: 14px 4px; font-size: 13px; }
+.sub-row { align-items: baseline; }
+.sub-row .textlink, .page .textlink { min-height: 32px; font-size: 12px; }
+
+/* ── 쉼 탭 ── */
+.rest { margin-top: 10px; padding: 16px; border-radius: 16px; background: var(--card); border: 1px solid var(--card-line); }
+.rest .wl { font-size: 12px; }
+.rest-w { margin-top: 8px; font-size: 17px; line-height: 1.5; }
+.rest .wr { font-size: 12px; }
+.rest-go { margin-top: 14px; min-height: 44px; font-size: 14px; border-radius: 12px; }
+.rest-mood { margin-top: 8px; min-height: 40px; font-size: 13px; border-radius: 12px; }
+.rest-n { margin-top: 8px; font-size: 12px; }
+.card-btn { min-height: 52px; margin-top: 8px; padding: 8px 12px 8px 14px; gap: 8px; border-radius: 14px; }
+.card-btn b { font-size: 14px; }
+.card-btn .x span { font-size: 12px; }
+.card-btn svg { width: 18px; height: 18px; }
+.sharebtn { margin-top: 18px; min-height: 42px; border-radius: 14px; font-size: 13px; gap: 6px; }
+.sharebtn svg { width: 16px; height: 16px; }
+
+/* ── 설정 탭 ── */
+.set-page .pl .x1, .page.set-page .pl .x1 { font-size: 14px; }
+.set-page .pl .x2 { font-size: 12px; line-height: 1.45; }
+.set-page .pl li.setrow { gap: 8px; padding: 12px 0; }
+.sw { width: 46px; height: 34px; }
+.sw::before { top: 4px; height: 26px; border-radius: 13px; }
+.sw::after { left: 3px; top: 7px; width: 20px; height: 20px; border-radius: 10px; }
+.sw[aria-checked='true']::after { transform: translateX(20px); }
+.vizpick { gap: 4px; margin-top: 8px; }
+.vizpick button { min-height: 32px; padding: 0 6px; border-radius: 16px; font-size: 12px; background: var(--card2); box-shadow: inset 0 0 0 1px var(--card-line); }
+.vizpick button.on { background: var(--ink); color: var(--on-ink); box-shadow: none; }
+.glyphpick { gap: 4px; }
+.glyphpick button { min-height: 46px; gap: 2px; border-radius: 12px; font-size: 12px; background: var(--card2); box-shadow: inset 0 0 0 1px var(--card-line); }
+.glyphpick button svg { width: 18px; height: 18px; }
+.glyphpick button.on { background: var(--ink); box-shadow: none; }
+.ntpick { margin-top: 10px; }
+.ntpick-l { margin-bottom: 6px; font-size: 12px; }
+.ntcol button { width: 36px; height: 36px; border-radius: 18px; }
+.ntcol button i { width: 22px; height: 22px; border-radius: 11px; }
+.ntcol.wc button.same { width: auto; padding: 0 10px; font-size: 12px; }
+.ntamt { padding: 3px; border-radius: 12px; background: var(--card2); box-shadow: inset 0 0 0 1px var(--card-line); }
+.ntamt button { min-height: 32px; border-radius: 9px; font-size: 12px; }
+.seg2 { padding: 3px; border-radius: 12px; background: var(--card2); box-shadow: inset 0 0 0 1px var(--card-line); }
+.seg2 button { min-height: 32px; border-radius: 9px; font-size: 12px; }
+.seg2 button.on { background: var(--card); box-shadow: inset 0 0 0 1px var(--card-line); }
+.wdgroups { gap: 4px; }
+.wdgroups button { min-height: 30px; padding: 0 11px; border-radius: 15px; font-size: 12px; }
+.wdadd input { height: 40px; font-size: 14px; }
+.wdadd button { height: 40px; font-size: 13px; }
+.upd-banner { padding: 10px 10px 10px 12px; border-radius: 14px; }
+.upd-t b { font-size: 14px; }
+.upd-t span { font-size: 12px; }
+.pl.about li { min-height: 46px; }
+.pl.about .lrow { gap: 8px; }
+
+/* 다듬기(2차): 새 목록 단추 · 이어서 카드 높이 · 미니 재생 단추와 목록 끝 여백 */
+.add { min-height: 32px; padding: 0 12px; border-radius: 16px; font-size: 12px; gap: 4px; }
+.add svg { width: 14px; height: 14px; }
+.flow { flex: none; }
+.main.with-mini .page { padding-bottom: 76px; }

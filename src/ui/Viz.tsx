@@ -348,12 +348,13 @@ export function ConsoleViz({ kind, el, playing, className }: { kind: ConsoleKind
     const vis = () => { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; last = 0 } else start() }
     document.addEventListener('visibilitychange', vis)
     start()
-    // 떠오르는 칸을 화면 맨 위까지 늘린다(모양이 제목·「온음」 위를 지나 상태 표시줄 앞에서 사라지게). 스크롤하면 다시 맞춘다
+    // 떠오르는 칸: 큰 콘솔 화면에서는 화면 맨 위까지 늘리고, 「지금」 화면의 작은 콘솔에서는
+    // 콘솔 화면 안에만 머물게 한다(제목·키 바·알약 단추를 가리지 않게)
     let upNow = UP
     const syncUp = () => {
       const f = fxc.current
       if (!f || !fx) return
-      const top = Math.max(UP, Math.round(c.getBoundingClientRect().top))
+      const top = c.closest('.cvbox')?.classList.contains('big') ? Math.max(UP, Math.round(c.getBoundingClientRect().top)) : 0
       if (Math.abs(top - upNow) < 6) return
       upNow = top
       f.style.top = `${-top}px`; f.style.height = `calc(100% + ${top}px)`
