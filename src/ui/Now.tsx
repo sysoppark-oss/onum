@@ -439,11 +439,6 @@ export function NowScreen({ tracks, player, vol, loud, output, lists, edits, onS
             ) : (
               <>
                 <span aria-hidden="true">{fmt(cur ? player.time : player.resumePos)}</span>
-                {!shown.talk && (
-                  <span className="vdots" role="radiogroup" aria-label={tx("소리 모양")}>
-                    {VIZ.map((o) => <button key={o.id} role="radio" aria-checked={viz === o.id} aria-label={tx(o.name)} className={viz === o.id ? 'on' : undefined} onClick={() => pickViz(o.id)}><i /></button>)}
-                  </span>
-                )}
                 {cur?.talk && player.quietOn && player.quietReady && (
                   <span className="qsave">{player.quietSaved >= 60 ? tx("쉼을 줄여 {0} 아꼈어요", minutesText(Math.floor(player.quietSaved / 60))) : tx("말 사이 쉼을 줄이는 중")}</span>
                 )}
@@ -451,6 +446,14 @@ export function NowScreen({ tracks, player, vol, loud, output, lists, edits, onS
               </>
             )}
           </div>
+          {!shown.talk && !cur?.clip && (
+            <div className="vizpills" role="radiogroup" aria-label={tx("소리 모양")}>
+              {VIZ.map((o) => (
+                <button key={o.id} type="button" role="radio" aria-checked={viz === o.id} aria-label={tx(o.name)}
+                  className={viz === o.id ? 'on' : undefined} onClick={() => pickViz(o.id)}>{tx(o.short)}</button>
+              ))}
+            </div>
+          )}
         </>
       )}
       </div>

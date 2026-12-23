@@ -3,9 +3,10 @@ import { useSyncExternalStore } from 'react'
 import { load, save } from './store'
 
 export type Viz = 'shape' | 'meter' | 'spec' | 'phase'
-export const VIZ: { id: Viz; name: string }[] = [
-  { id: 'shape', name: '파형' }, { id: 'meter', name: '레벨 미터' }, { id: 'spec', name: '스펙트럼' },
-  { id: 'phase', name: '스테레오 위상' },
+// name: 읽어 주는 전체 이름(aria-label·안내), short: 지금 화면 알약 버튼에 쓰는 짧은 이름
+export const VIZ: { id: Viz; name: string; short: string }[] = [
+  { id: 'shape', name: '파형', short: '파형' }, { id: 'meter', name: '레벨 미터', short: '레벨' }, { id: 'spec', name: '스펙트럼', short: '스펙트럼' },
+  { id: 'phase', name: '스테레오 위상', short: '위상' },
 ]
 /** 콘솔식(실시간)인지: 이때만 소리가 분석 길을 지난다 */
 export const live = (v: Viz) => v === 'meter' || v === 'spec' || v === 'phase'
